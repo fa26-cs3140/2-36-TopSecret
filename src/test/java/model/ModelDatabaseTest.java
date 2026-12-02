@@ -92,7 +92,8 @@ public class ModelDatabaseTest {
         db.createTables();
         try (Statement s = connection.createStatement()) {
             s.executeUpdate("CREATE TABLE IF NOT EXISTS missions ("
-                    + "id INTEGER PRIMARY KEY, title TEXT, brief TEXT, date TEXT)");
+                    + "id INTEGER PRIMARY KEY, title TEXT, brief TEXT, date TEXT, "
+                    + "rules TEXT DEFAULT 'LONDON', status TEXT DEFAULT 'ACTIVE')");
         }
         return db;
     }
@@ -291,4 +292,73 @@ public class ModelDatabaseTest {
             assertEquals("two", briefs.get(1).getText());
         }
     }
+//
+//    // ---- Homework 8 (a) rules selector, (b) status selector, (c) add brief to mission ----
+//
+//    @Test
+//    void setMissionRulesAndStatusPersist() throws Exception {
+//        try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+//            ModelDatabase db = openDb(connection);
+//            int missionId = db.addMission("Op", "b", "d", db.addFacility("Base", "B"));
+//            assertEquals(MissionRules.LONDON, db.getMission(missionId).getRules());
+//            assertTrue(db.getMission(missionId).isActive());
+//
+//            db.setMissionRules(missionId, MissionRules.MOSCOW);
+//            db.setMissionStatus(missionId, MissionStatus.INACTIVE);
+//
+//            Mission m = db.getMission(missionId);
+//            assertEquals(MissionRules.MOSCOW, m.getRules());
+//            assertEquals(MissionStatus.INACTIVE, m.getStatus());
+//            assertEquals(MissionStatus.INACTIVE, db.getMissions().get(0).getStatus());
+//            assertThrows(IllegalArgumentException.class,
+//                    () -> db.setMissionRules(999, MissionRules.LONDON));
+//            assertThrows(IllegalArgumentException.class,
+//                    () -> db.setMissionStatus(999, MissionStatus.ACTIVE));
+//        }
+//    }
+//
+//    @Test
+//    void inactiveMissionRejectsAgentsButStillAllowsBriefs() throws Exception {
+//        try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+//            ModelDatabase db = openDb(connection);
+//            int facilityId = db.addFacility("Base", "B");
+//            int smith = db.addAgent("Smith", null, null, null, facilityId);
+//            int briefId = db.addBrief("Brief", "2026-10-19", "text");
+//            int missionId = db.addMission("Op", "b", "d", facilityId);
+//            db.setMissionStatus(missionId, MissionStatus.INACTIVE);
+//
+//            assertThrows(IllegalStateException.class, () -> db.assignAgent(missionId, smith));
+//            assertTrue(db.getMission(missionId).getAgentIds().isEmpty());
+//            assertTrue(db.attachBrief(missionId, briefId));
+//
+//            db.setMissionStatus(missionId, MissionStatus.ACTIVE);
+//            assertTrue(db.assignAgent(missionId, smith));
+//        }
+//    }
+//
+//    @Test
+//    void addBriefToMissionCreatesAndLinksBrief() throws Exception {
+//        try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+//            ModelDatabase db = openDb(connection);
+//            int missionId = db.addMission("Op", "b", "d", db.addFacility("Base", "B"));
+//
+//            int briefId = db.addBriefToMission(missionId, "New", "2026-12-02", "text");
+//            assertEquals(List.of(briefId), db.getMission(missionId).getBriefIds());
+//            assertEquals("New", db.getBriefsForMission(missionId).get(0).getTitle());
+//
+//            db.setMissionStatus(missionId, MissionStatus.INACTIVE);
+//            int second = db.addBriefToMission(missionId, "Later", "2026-12-03", "more");
+//            assertEquals(List.of(briefId, second), db.getMission(missionId).getBriefIds());
+//        }
+//    }
+//
+//    @Test
+//    void addBriefToUnknownMissionCreatesNothing() throws Exception {
+//        try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+//            ModelDatabase db = openDb(connection);
+//            assertThrows(IllegalArgumentException.class,
+//                    () -> db.addBriefToMission(999, "T", "d", "x"));
+//            assertTrue(db.getBriefs().isEmpty());
+//        }
+//    }
 }

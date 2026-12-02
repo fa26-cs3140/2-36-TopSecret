@@ -90,4 +90,34 @@ class MissionTest {
         assertEquals("Mission #4: Op (2026-01-01), facility 2, 2 agent(s), 1 brief(s)", m.toString());
         assertTrue(new Mission(5, "Old", "b", "d").toString().contains("no facility"));
     }
+
+    // ---- Homework 8 (a) rules selector, (b) status selector ----
+
+//    @Test
+//    void constructorKeepsRulesAndStatus() {
+//        Mission m = new Mission(1, "Op", "b", "d", 1, List.of(2), List.of(3),
+//                MissionRules.MOSCOW, MissionStatus.INACTIVE);
+//        assertEquals(MissionRules.MOSCOW, m.getRules());
+//        assertEquals(MissionStatus.INACTIVE, m.getStatus());
+//        assertFalse(m.isActive());
+//        assertEquals(List.of(2), m.getAgentIds());
+//        assertEquals(List.of(3), m.getBriefIds());
+//    }
+//
+//    @Test
+//    void olderConstructorsDefaultToLondonRulesAndActive() {
+//        Mission m = new Mission(1, "Op", "b", "d");
+//        assertEquals(MissionRules.LONDON, m.getRules());
+//        assertEquals(MissionStatus.ACTIVE, m.getStatus());
+//        assertTrue(m.isActive());
+//        assertTrue(new Mission(1, "Op", "b", "d", 1, List.of(2), List.of()).isActive());
+//    }
+//
+//    @Test
+//    void rejectsNullRulesOrStatus() {
+//        assertThrows(IllegalArgumentException.class, () -> new Mission(1, "Op", "b", "d", 1,
+//                List.of(), List.of(), null, MissionStatus.ACTIVE));
+//        assertThrows(IllegalArgumentException.class, () -> new Mission(1, "Op", "b", "d", 1,
+//                List.of(), List.of(), MissionRules.LONDON, null));
+//    }
 }
