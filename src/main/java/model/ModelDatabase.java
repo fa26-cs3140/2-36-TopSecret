@@ -256,9 +256,13 @@ public class ModelDatabase {
 
     // Assigns one agent to a mission. The agent may belong to any facility
     // (joint operation). Returns false if the agent was already assigned.
+    // HW8: an inactive mission cannot have agents assigned (IllegalStateException).
     public boolean assignAgent(int missionId, int agentId) throws SQLException {
         requireExists("missions", missionId, "mission");
         requireExists("agents", agentId, "agent");
+        if (!isMissionActive(missionId))
+            throw new IllegalStateException(
+                    "Mission #" + missionId + " is inactive: agents cannot be assigned");
         if (exists("SELECT 1 FROM mission_agents WHERE mission_id=? AND agent_id=?",
                 missionId, agentId))
             return false;
@@ -304,6 +308,56 @@ public class ModelDatabase {
                 missionId, briefId) > 0;
     }
 
+    // ---------- HW8: mission rules, status and adding a brief from a mission ----------
+
+    // Sets the rules (Moscow or London) a mission operates under.
+    public void setMissionRules(int missionId, MissionRules rules) throws SQLException {
+        if (rules == null)
+            throw new IllegalArgumentException("Mission rules are required");
+        requireExists("missions", missionId, "mission");
+        execute("UPDATE missions SET rules=? WHERE id=?", rules.name(), missionId);
+    }
+
+    // Sets a mission Active or Inactive. Agents already on the mission stay;
+    // an inactive mission just refuses new assignments (see assignAgent).
+    public void setMissionStatus(int missionId, MissionStatus status) throws SQLException {
+        if (status == null)
+            throw new IllegalArgumentException("Mission status is required");
+        requireExists("missions", missionId, "mission");
+        execute("UPDATE missions SET status=? WHERE id=?", status.name(), missionId);
+    }
+
+    // True unless the mission's status is Inactive. The mission must exist.
+    private boolean isMissionActive(int missionId) throws SQLException {
+        return !exists("SELECT 1 FROM missions WHERE id=? AND status=?",
+                missionId, MissionStatus.INACTIVE.name());
+    }
+
+    // Creates a new brief and links it to the mission in one step.
+    // Allowed on inactive missions. Returns the new brief id.
+    public int addBriefToMission(int missionId, String title, String date,
+                                 String text) throws SQLException {
+        if (title == null || title.isBlank())
+            throw new IllegalArgumentException("Brief title is required");
+        requireExists("missions", missionId, "mission");
+
+        if (!connection.getAutoCommit())
+            throw new SQLException("Connection must use auto-commit");
+
+        connection.setAutoCommit(false);
+        try {
+            int briefId = addBrief(title.trim(), date, text == null ? "" : text);
+            attachBrief(missionId, briefId);
+            connection.commit();
+            return briefId;
+        } catch (SQLException | RuntimeException e) {
+            connection.rollback();
+            throw e;
+        } finally {
+            connection.setAutoCommit(true);
+        }
+    }
+
     // All missions ordered by id, with their facility, agents and briefs.
     public List<Mission> getMissions() throws SQLException {
         Map<Integer, List<Integer>> agents = loadLinks(
@@ -315,6 +369,8 @@ public class ModelDatabase {
         try (Statement s = connection.createStatement();
              ResultSet r = s.executeQuery(
                      "SELECT m.id, m.title, m.brief, m.date, " +
+                             "COALESCE(m.rules, 'LONDON') AS rules, " +
+                             "COALESCE(m.status, 'ACTIVE') AS status, " +
                              "COALESCE(mf.facility_id, 0) AS facility_id " +
                              "FROM missions m " +
                              "LEFT JOIN mission_facilities mf ON mf.mission_id = m.id " +
@@ -325,7 +381,9 @@ public class ModelDatabase {
                         r.getString("brief"), r.getString("date"),
                         r.getInt("facility_id"),
                         agents.getOrDefault(id, List.of()),
-                        briefs.getOrDefault(id, List.of())));
+                        briefs.getOrDefault(id, List.of()),
+                        MissionRules.valueOf(r.getString("rules")),
+                        MissionStatus.valueOf(r.getString("status"))));
             }
         }
         return result;

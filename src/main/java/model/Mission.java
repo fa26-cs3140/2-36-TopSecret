@@ -17,6 +17,8 @@ public class Mission {
     private final int facilityId;
     private final List<Integer> agentIds;
     private final List<Integer> briefIds;
+    private final MissionRules rules;
+    private final MissionStatus status;
 
     // Original Homework 4 constructor
     public Mission(int id, String title,
@@ -28,6 +30,8 @@ public class Mission {
         this.facilityId = 0;
         this.agentIds = new ArrayList<>();
         this.briefIds = new ArrayList<>();
+        this.rules = MissionRules.LONDON;
+        this.status = MissionStatus.ACTIVE;
     }
 
     // Homework 5 constructor
@@ -54,6 +58,8 @@ public class Mission {
         this.facilityId = facilityId;
         this.agentIds = new ArrayList<>(agentIds);
         this.briefIds = new ArrayList<>();
+        this.rules = MissionRules.LONDON;
+        this.status = MissionStatus.ACTIVE;
     }
 
     // Constructor used when loading from the database.
@@ -64,6 +70,23 @@ public class Mission {
                    int facilityId,
                    List<Integer> agentIds,
                    List<Integer> briefIds) {
+        this(id, title, brief, date, facilityId, agentIds, briefIds,
+                MissionRules.LONDON, MissionStatus.ACTIVE);
+    }
+
+    // Homework 8 constructor: also carries the mission rules and status
+    public Mission(int id, String title,
+                   String brief, String date,
+                   int facilityId,
+                   List<Integer> agentIds,
+                   List<Integer> briefIds,
+                   MissionRules rules,
+                   MissionStatus status) {
+
+        if (rules == null || status == null) {
+            throw new IllegalArgumentException(
+                    "Rules and status cannot be null");
+        }
 
         if (facilityId < 0) {
             throw new IllegalArgumentException(
@@ -88,6 +111,8 @@ public class Mission {
         // An agent is assigned to a mission at most once
         this.agentIds = new ArrayList<>(new LinkedHashSet<>(agentIds));
         this.briefIds = new ArrayList<>(new LinkedHashSet<>(briefIds));
+        this.rules = rules;
+        this.status = status;
     }
 
     // List.of(...).contains(null) throws NullPointerException, so look for null by hand
@@ -127,6 +152,19 @@ public class Mission {
 
     public List<Integer> getBriefIds() {
         return new ArrayList<>(briefIds);
+    }
+
+    public MissionRules getRules() {
+        return rules;
+    }
+
+    public MissionStatus getStatus() {
+        return status;
+    }
+
+    // Inactive missions cannot have agents assigned
+    public boolean isActive() {
+        return status == MissionStatus.ACTIVE;
     }
 
     public boolean hasAgent(int agentId) {

@@ -23,7 +23,7 @@ public class SqliteMissionStore implements MissionStore {
     public static final Path DEFAULT_DB_FILE = Path.of("database", "missions.db");
     public static final Path DEFAULT_TSV_FILE = Path.of("database", "mission_briefs.tsv");
 
-    private static final String SELECT = "SELECT id, title, brief, date FROM missions";
+    private static final String SELECT = "SELECT id, title, brief, date, rules, status FROM missions";
 
     private final String url;
 
@@ -49,11 +49,30 @@ public class SqliteMissionStore implements MissionStore {
                         + "title TEXT NOT NULL, "
                         + "brief TEXT NOT NULL, "
                         + "date TEXT NOT NULL, "
+                        + "rules TEXT NOT NULL DEFAULT 'LONDON', "
+                        + "status TEXT NOT NULL DEFAULT 'ACTIVE', "
                         + "UNIQUE (title, date))");
+                // HW8: databases made before rules and status existed need the columns added
+                addColumnIfMissing(st, "rules", "TEXT NOT NULL DEFAULT 'LONDON'");
+                addColumnIfMissing(st, "status", "TEXT NOT NULL DEFAULT 'ACTIVE'");
             }
         } catch (IOException | SQLException e) {
             throw new IllegalStateException("Cannot set up the mission database", e);
         }
+    }
+
+    // Adds a column to the missions table if an older database does not have it yet.
+    // The names are always fixed strings from this class.
+    private static void addColumnIfMissing(Statement st, String column,
+                                           String definition) throws SQLException {
+        try (ResultSet rs = st.executeQuery("PRAGMA table_info(missions)")) {
+            while (rs.next()) {
+                if (column.equalsIgnoreCase(rs.getString("name"))) {
+                    return;
+                }
+            }
+        }
+        st.execute("ALTER TABLE missions ADD COLUMN " + column + " " + definition);
     }
 
     @Override
@@ -108,7 +127,10 @@ public class SqliteMissionStore implements MissionStore {
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     result.add(new Mission(rs.getInt("id"), rs.getString("title"),
-                            rs.getString("brief"), rs.getString("date")));
+                            rs.getString("brief"), rs.getString("date"), 0,
+                            List.of(), List.of(),
+                            MissionRules.valueOf(rs.getString("rules")),
+                            MissionStatus.valueOf(rs.getString("status"))));
                 }
             }
         } catch (SQLException e) {
