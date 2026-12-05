@@ -1,7 +1,6 @@
 package view;
 
 import model.MissionHistoryEntry;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -9,8 +8,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 // Tests for showing an agent's mission history (HW8 feature h).
-// Disabled until HistoryViews is implemented.
-@Disabled("HistoryViews is not implemented yet")
+
 class HistoryViewsTest {
 
     private final HistoryViews views = new HistoryViews();
