@@ -13,6 +13,7 @@ import model.ModelDatabase;
 import model.RecordSearch;
 import model.SqliteAuditLog;
 import model.SqliteMessageStore;
+import model.SqliteMissionHistory;
 import model.SqliteMissionStore;
 import model.SqliteSessionStore;
 import model.UserAccount;
@@ -80,6 +81,9 @@ public class TopSecret {
 
                         webDatabase.createTables();
                         webDatabase.importSampleData(Path.of("database"));
+
+                        // HW8 feature h: start keeping agent mission history
+                        new SqliteMissionHistory(webConnection);
 
                         // HW7 Part C: Connect messages to the web interface.
                         SqliteMessageStore webMessages = new SqliteMessageStore(
@@ -162,6 +166,9 @@ public class TopSecret {
                         user,
                         user.isAdmin()
                 );
+
+                // HW8 feature h: keep agent mission history and show it with each agent
+                homework5Menu.setMissionHistory(new SqliteMissionHistory(connection));
 
                 // Messages for agents (Member D). Uses the same database file.
                 MessageMenu messageMenu = new MessageMenu(
