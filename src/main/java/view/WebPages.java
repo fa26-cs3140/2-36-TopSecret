@@ -47,7 +47,10 @@ public class WebPages implements WebController.Pages {
         this.audit = Objects.requireNonNull(audit);
         this.messages = messages;
         this.database = new ModelDatabase(connection);
-        this.records = new RecordPages(database, audit);
+        // HW8 feature h: each agent's page shows the mission history kept in
+        // this database. Setting history up is safe to repeat.
+        this.records = new RecordPages(database, audit, agentId ->
+                new model.SqliteMissionHistory(connection).getHistoryForAgent(agentId));
     }
 
     // HW7: one record's page and the add/edit forms. Null for any other address.

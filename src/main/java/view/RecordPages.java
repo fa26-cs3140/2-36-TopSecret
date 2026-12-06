@@ -7,6 +7,7 @@ import model.Brief;
 import model.Country;
 import model.Facility;
 import model.Mission;
+import model.MissionHistory;
 import model.ModelDatabase;
 import model.RecordEditor;
 import model.RelatedRecords;
@@ -41,7 +42,16 @@ public class RecordPages {
     private final RecordViews views = new RecordViews();
     private final HtmlView html = new HtmlView();
 
+    // HW8 feature h: the missions each agent has been assigned to over time
+    private final MissionHistory history;
+    private final HistoryViews historyViews = new HistoryViews();
+
     public RecordPages(ModelDatabase database, AuditLog audit) {
+        this(database, audit, agentId -> List.of());
+    }
+
+    public RecordPages(ModelDatabase database, AuditLog audit, MissionHistory history) {
+        this.history = history;
         this.database = database;
         this.related = new RelatedRecords(database);
         this.editor = new RecordEditor(database, audit);
@@ -105,7 +115,8 @@ public class RecordPages {
                 rows.put("Facility", f == null ? views.text(null) : facilityLink(f));
                 title = a.getName();
                 body = views.details(rows)
-                        + views.related("Missions", missionLinks(database.getMissionsForAgent(id)));
+                        + views.related("Missions", missionLinks(database.getMissionsForAgent(id)))
+                        + historyViews.html(history.getHistoryForAgent(id));
             }
             case "facilities" -> {
                 Facility f = related.getFacility(id);
