@@ -1,13 +1,11 @@
 package view;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 // Tests for showing an agent's portrait and the upload form (HW8 feature i).
-// Disabled until PortraitViews is implemented.
-@Disabled("PortraitViews is not implemented yet")
+
 class PortraitViewsTest {
 
     private final PortraitViews views = new PortraitViews();
