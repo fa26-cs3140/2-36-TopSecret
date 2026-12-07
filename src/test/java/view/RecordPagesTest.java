@@ -134,9 +134,18 @@ class RecordPagesTest {
 
         assertEquals("Skyfall", page.title());
         assertTrue(page.body().contains("Recover the drive"));
+
         assertTrue(page.body().contains("<a href=\"/facilities/" + langley + "\">Langley Station</a>"));
+
         assertTrue(page.body().contains("<a href=\"/agents/" + ghost + "\">Ghost</a>"));
+
         assertTrue(page.body().contains("<a href=\"/briefs/" + report + "\">Harbor Report</a>"));
+
+        // HW8 Feature F: JSON download link
+        assertTrue(page.body().contains(
+                "href=\"/missions/" + skyfall + "/briefs/download\""));
+
+        assertTrue(page.body().contains("Download Briefs as JSON"));
     }
 
     @Test

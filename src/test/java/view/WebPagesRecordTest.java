@@ -119,4 +119,43 @@ class WebPagesRecordTest {
             assertNull(pages.handle("GET", "/agents", Map.of(), standard));
         });
     }
+    @Test
+    void missionDetailsContainBriefDownloadLink() throws Exception {
+        withPages((pages, db) -> {
+            PageResult detail = pages.handle(
+                    "GET", "/missions/1", Map.of(), standard);
+
+            assertEquals(200, detail.status());
+
+            assertTrue(detail.body().contains(
+                    "href=\"/missions/1/briefs/download\""));
+
+            assertTrue(detail.body().contains(
+                    "Download Briefs as JSON"));
+        });
+    }
+
+    @Test
+    void exportsMissionWithNoBriefs() throws Exception {
+        withPages((pages, db) -> {
+            String json = pages.exportMissionBriefs(1);
+
+            var result = com.google.gson.JsonParser
+                    .parseString(json).getAsJsonObject();
+
+            assertEquals(1, result.get("missionId").getAsInt());
+            assertEquals("Skyfall",
+                    result.get("missionTitle").getAsString());
+
+            assertEquals(0, result.getAsJsonArray("briefs").size());
+        });
+    }
+
+    @Test
+    void rejectsExportForMissingMission() throws Exception {
+        withPages((pages, db) -> {
+            assertThrows(IllegalArgumentException.class,
+                    () -> pages.exportMissionBriefs(999999));
+        });
+    }
 }
