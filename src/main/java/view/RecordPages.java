@@ -148,7 +148,10 @@ public class RecordPages {
                 title = m.getTitle();
                 body = views.details(rows) + html.renderText(m.getBrief())
                         + views.related("Agents", agentLinks(database.getAgentsForMission(id)))
-                        + views.related("Briefs", briefs);
+                        + views.related("Briefs", briefs)
+                        + "<p>" + views.link(
+                        "/missions/" + id + "/briefs/download",
+                        "Download Briefs as JSON") + "</p>";
             }
             default -> {
                 Country c = database.getCountry(id);
