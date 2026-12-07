@@ -1,7 +1,6 @@
 package model;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -11,8 +10,6 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
 // Tests for saving agent portraits on disk (HW8 feature i).
-// Disabled until FilePortraitStore is implemented.
-@Disabled("FilePortraitStore is not implemented yet")
 class FilePortraitStoreTest {
 
     // The first bytes that identify each image type, followed by some content
