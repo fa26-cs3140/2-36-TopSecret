@@ -350,6 +350,38 @@ class WebControllerSessionTest {
         assertEquals(405, request("POST", "/countries", "", cookie).statusCode());
     }
 
+    // ---------- HW8: portraits when the pages do not support them ----------
+
+    @Test
+    void portraitIsNotFoundWhenPagesHaveNoPortraits() throws Exception {
+        String cookie = login("Admin");
+
+        assertEquals(404, get("/agents/7/portrait", cookie).statusCode());
+        assertTrue(handled.isEmpty());
+    }
+
+    @Test
+    void uploadIsNotFoundWhenPagesHaveNoPortraits() throws Exception {
+        HttpResponse<String> response = client.send(HttpRequest.newBuilder(
+                        URI.create("http://localhost:" + controller.getPort() + "/agents/7/portrait"))
+                .header("Cookie", login("Admin"))
+                .header("Content-Type", "multipart/form-data; boundary=b")
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        "--b\r\nContent-Disposition: form-data; name=\"portrait\"\r\n\r\nx\r\n--b--\r\n"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(404, response.statusCode());
+        assertTrue(handled.isEmpty());
+    }
+
+    @Test
+    void portraitAddressMustBeAnAgentNumber() throws Exception {
+        String cookie = login("Admin");
+
+        assertEquals(404, get("/agents/x/portrait", cookie).statusCode());
+        assertEquals(404, get("/agents/7/portrait/extra", cookie).statusCode());
+    }
+
     // A clock the tests can move forward to check the timeout
     private static class TestClock extends Clock {
         private Instant now;
