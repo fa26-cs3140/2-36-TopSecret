@@ -1,3 +1,37 @@
+CHANGE NOTES - Homework 8
+
+Agent mission history (feature h, Smayan Sangoju)
+  - A new agent_mission_history table records every assignment of an agent to a
+    mission: when it started and, once the agent is removed, when it ended.
+  - The database records it with triggers on mission_agents, so history is kept
+    no matter which screen assigns or removes an agent. Assignments made before
+    history existed are added once, with no start time.
+  - An entry stays after the mission is deleted (shown as deleted, not linked).
+  - Shown on the agent's web page as a table linking each mission, and in the
+    terminal when an agent is read from the records menu.
+  - Classes: model.MissionHistory, model.MissionHistoryEntry,
+    model.SqliteMissionHistory, view.HistoryViews.
+
+Agent portraits (feature i, Smayan Sangoju)
+  - An agent's web page shows their portrait, or "No portrait".
+  - Admins upload one from the agent's page (a file upload form, no JavaScript).
+    PNG, JPEG, and GIF up to 2 MB are accepted; the type is checked from the
+    file's contents, not its name. A new upload replaces the old one, and each
+    upload is written to the audit log.
+  - Portraits are saved on disk in portraits/ as agent-<id>.<type>, not in the
+    database. The file name comes only from the agent's id, so an upload cannot
+    be written anywhere else.
+  - GET /agents/<id>/portrait sends the image; POST to the same address uploads.
+  - Classes: model.Portrait, model.PortraitStore, model.FilePortraitStore,
+    controller.MultipartForm (reads the upload without a library),
+    view.PortraitViews.
+
+Fixes from Homework 6 grading (Smayan Sangoju)
+  - Integration tests renamed to the ClassAClassBTest convention:
+    MissionMenuSqliteMissionStoreTest, MissionStoreSqliteMissionStoreTest.
+  - The WebController constructors that had no test are now tested.
+
+
 CHANGE NOTES - Homework 7
 
 Web view: styling, menu, and countries (Team Member A, view)
