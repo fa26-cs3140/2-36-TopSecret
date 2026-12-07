@@ -9,6 +9,8 @@ import model.Facility;
 import model.Mission;
 import model.MissionHistory;
 import model.ModelDatabase;
+import model.Portrait;
+import model.PortraitStore;
 import model.RecordEditor;
 import model.RelatedRecords;
 import model.UserAccount;
@@ -50,7 +52,17 @@ public class RecordPages {
         this(database, audit, agentId -> List.of());
     }
 
+    // HW8 feature i: agents' portrait images. Null when portraits are not set up.
+    private final PortraitStore portraits;
+    private final PortraitViews portraitViews = new PortraitViews();
+
     public RecordPages(ModelDatabase database, AuditLog audit, MissionHistory history) {
+        this(database, audit, history, null);
+    }
+
+    public RecordPages(ModelDatabase database, AuditLog audit, MissionHistory history,
+                       PortraitStore portraits) {
+        this.portraits = portraits;
         this.history = history;
         this.database = database;
         this.related = new RelatedRecords(database);
@@ -116,7 +128,8 @@ public class RecordPages {
                 title = a.getName();
                 body = views.details(rows)
                         + views.related("Missions", missionLinks(database.getMissionsForAgent(id)))
-                        + historyViews.html(history.getHistoryForAgent(id));
+                        + historyViews.html(history.getHistoryForAgent(id))
+                        + portraitSection(id, a.getName(), user);
             }
             case "facilities" -> {
                 Facility f = related.getFacility(id);
@@ -180,6 +193,49 @@ public class RecordPages {
             body += "<p>" + views.link("/" + type + "/edit?id=" + id, "Edit") + "</p>\n";
         }
         return PageResult.page(title, body);
+    }
+
+    // ---------- HW8 feature i: agent portraits ----------
+
+    // The agent's portrait, or null if there is no such agent, they have no
+    // portrait, or portraits are not set up
+    public Portrait portrait(int agentId) throws SQLException {
+        if (portraits == null || related.getAgent(agentId) == null) {
+            return null;
+        }
+        return portraits.find(agentId);
+    }
+
+    // Saves an uploaded image as the agent's portrait (admins only), then goes
+    // back to the agent's page. A file that is not accepted shows why.
+    public PageResult savePortrait(int agentId, byte[] image, UserAccount user)
+            throws SQLException {
+        if (!user.isAdmin()) {
+            return PageResult.error(403, "Not allowed",
+                    views.error("Administrator access required."));
+        }
+        Agent agent = related.getAgent(agentId);
+        if (agent == null || portraits == null) {
+            return notFound();
+        }
+        try {
+            portraits.save(agentId, image);
+        } catch (IllegalArgumentException e) {
+            return PageResult.error(400, "Portrait not saved", views.error(e.getMessage())
+                    + "<p>" + views.link("/agents/" + agentId, "Back to " + agent.getName())
+                    + "</p>\n");
+        }
+        audit.record(user.getUsername(), AuditLog.UPDATE, "Agent #" + agentId + " portrait");
+        return PageResult.redirectTo("/agents/" + agentId);
+    }
+
+    // The portrait part of an agent's page. Empty when portraits are not set up.
+    private String portraitSection(int agentId, String agentName, UserAccount user) {
+        if (portraits == null) {
+            return "";
+        }
+        return portraitViews.html(agentId, agentName,
+                portraits.find(agentId) != null, user.isAdmin());
     }
 
     private Mission findMission(int id) throws SQLException {
