@@ -1,6 +1,5 @@
 package controller;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
@@ -9,8 +8,6 @@ import java.nio.charset.StandardCharsets;
 import static org.junit.jupiter.api.Assertions.*;
 
 // Tests for reading a file upload form (HW8 feature i).
-// Disabled until MultipartForm is implemented.
-@Disabled("MultipartForm is not implemented yet")
 class MultipartFormTest {
 
     private static final String BOUNDARY = "----WebKitFormBoundaryAbC123";
