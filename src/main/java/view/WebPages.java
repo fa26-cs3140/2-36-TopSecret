@@ -42,6 +42,18 @@ public class WebPages implements WebController.Pages {
             AuditLog audit,
             MessageStore messages) throws SQLException {
 
+        this(connection, missions, audit, messages,
+                new model.FilePortraitStore(model.FilePortraitStore.DEFAULT_FOLDER));
+    }
+
+    // HW8 feature i: portraits are saved in the given store (a folder on disk)
+    public WebPages(
+            Connection connection,
+            MissionStore missions,
+            AuditLog audit,
+            MessageStore messages,
+            model.PortraitStore portraits) throws SQLException {
+
         this.connection = Objects.requireNonNull(connection);
         this.missions = Objects.requireNonNull(missions);
         this.audit = Objects.requireNonNull(audit);
@@ -50,7 +62,8 @@ public class WebPages implements WebController.Pages {
         // HW8 feature h: each agent's page shows the mission history kept in
         // this database. Setting history up is safe to repeat.
         this.records = new RecordPages(database, audit, agentId ->
-                new model.SqliteMissionHistory(connection).getHistoryForAgent(agentId));
+                new model.SqliteMissionHistory(connection).getHistoryForAgent(agentId),
+                portraits);
     }
 
     // HW7: one record's page and the add/edit forms. Null for any other address.
@@ -60,6 +73,20 @@ public class WebPages implements WebController.Pages {
             Map<String, String> params, UserAccount user) throws SQLException {
 
         return records.handle(method, path, params, user);
+    }
+
+    // HW8 feature i: an agent's portrait image, or null if they have none
+    @Override
+    public synchronized model.Portrait portrait(int agentId) throws SQLException {
+        return records.portrait(agentId);
+    }
+
+    // HW8 feature i: saves an uploaded portrait for an agent
+    @Override
+    public synchronized PageResult savePortrait(
+            int agentId, byte[] image, UserAccount user) throws SQLException {
+
+        return records.savePortrait(agentId, image, user);
     }
 
     @Override
