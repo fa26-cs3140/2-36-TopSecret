@@ -444,4 +444,75 @@ class ModelDatabaseAgentStatusTest {
                     () -> db.updateAgentStatus(999, null));
         }
     }
+    @Test
+    void statusUpdateRollsBackWhenAssignmentRemovalFails()
+            throws Exception {
+        verifyAgentUpdateRollback(false);
+    }
+
+    @Test
+    void fullAgentUpdateRollsBackWhenAssignmentRemovalFails()
+            throws Exception {
+        verifyAgentUpdateRollback(true);
+    }
+
+    private void verifyAgentUpdateRollback(boolean fullUpdate)
+            throws Exception {
+
+        try (Connection connection =
+                     DriverManager.getConnection("jdbc:sqlite::memory:")) {
+
+            try (Statement s = connection.createStatement()) {
+                s.executeUpdate("CREATE TABLE missions (" +
+                        "id INTEGER PRIMARY KEY, title TEXT, " +
+                        "brief TEXT, date TEXT)");
+            }
+
+            ModelDatabase db = new ModelDatabase(connection);
+            db.createTables();
+
+            int facility = db.addFacility("Langley", "HQ");
+
+            int agent = db.addAgent("Ghost", null, null,
+                    "Original notes", facility);
+
+            int mission = db.addMission(
+                    "Test Mission", "Brief", "2026-12-07", facility);
+
+            db.assignAgent(mission, agent);
+
+            // Force assignment removal to fail.
+            try (Statement s = connection.createStatement()) {
+                s.executeUpdate(
+                        "CREATE TRIGGER prevent_assignment_removal " +
+                                "BEFORE DELETE ON mission_agents " +
+                                "BEGIN " +
+                                "SELECT RAISE(ABORT, 'Forced deletion failure'); " +
+                                "END");
+            }
+
+            if (fullUpdate) {
+                assertThrows(SQLException.class,
+                        () -> db.updateAgent(
+                                agent, "Changed Name", null, null,
+                                "Changed notes", facility,
+                                AgentStatus.INACTIVE));
+            } else {
+                assertThrows(SQLException.class,
+                        () -> db.updateAgentStatus(
+                                agent, AgentStatus.INACTIVE));
+            }
+
+            Agent unchanged = db.getAgents().get(0);
+
+            assertEquals("Ghost", unchanged.getName());
+            assertEquals("Original notes", unchanged.getNotes());
+            assertEquals(AgentStatus.ACTIVE, unchanged.getStatus());
+
+            assertEquals(1, db.getMissionsForAgent(agent).size());
+            assertEquals(1, db.getAgentsForMission(mission).size());
+
+            assertTrue(connection.getAutoCommit());
+        }
+    }
 }
