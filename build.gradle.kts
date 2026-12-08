@@ -1,6 +1,7 @@
 plugins {
     id("java")
     application
+    jacoco
 }
 
 group = "org.example"
@@ -39,3 +40,16 @@ tasks.jar {
 tasks.named<JavaExec>("run") {
     standardInput = System.`in`
 }
+jacoco {
+    toolVersion = "0.8.15"
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+
+    reports {
+        html.required.set(true)
+        xml.required.set(true)
+    }
+}
+
