@@ -1,5 +1,17 @@
 CHANGE NOTES - Homework 8
 
+Mission rules, mission status, and adding a brief from a mission (features a, b, c, Lucas Ung)
+  - model.MissionRules (Moscow Rules, London Rules) and model.MissionStatus (Active,
+    Inactive). Missions get rules and status columns; older databases have them
+    added automatically (London Rules and Active).
+  - The web mission form has Rules and Status selectors, and a mission's page
+    shows both. A change is written to the audit log.
+  - An inactive mission cannot have agents assigned (ModelDatabase.assignAgent),
+    but briefs can still be added to it.
+  - A mission's page has "Add brief" (admins). It opens the brief form for that
+    mission, and the saved brief is linked to the mission in one transaction
+    (ModelDatabase.addBriefToMission, RecordEditor.saveBriefForMission).
+
 Mission Brief JSON Export (feature f, Britney Nguyen)
   - Added BriefJsonExporter using Gson.
   - Added "Download Briefs as JSON" to mission detail pages.

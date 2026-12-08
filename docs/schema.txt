@@ -184,6 +184,11 @@ Homework 8: Agent portraits (feature i)
   named agent-<id>.png, .jpg, or .gif (see model.FilePortraitStore).
 
 =======
+Homework 8: Mission rules and status (features a and b)
+- missions has two new columns: rules TEXT NOT NULL DEFAULT 'LONDON'
+  (MOSCOW or LONDON) and status TEXT NOT NULL DEFAULT 'ACTIVE' (ACTIVE or INACTIVE).
+- Older databases get the columns added when the program starts.
+
 Homework 8: Agent Status and JSON Export (Team Member C)
 - Added agents.status with ACTIVE, INACTIVE, and DEAD values.
 - Existing and new agents default to ACTIVE unless specified.

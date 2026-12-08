@@ -22,6 +22,8 @@ The first run creates an admin account. Create an account in the terminal before
 - Messages between agents, with a new message indicator on the next page or menu
 - Web sessions that time out after 30 minutes
 - Agent mission history and agent portraits (portraits are saved in `portraits/`, not in git)
+- Missions have rules (Moscow or London) and a status (Active or Inactive); inactive missions cannot take new agents
+- Admins can add a brief straight from a mission's web page
 - Mission briefs can be downloaded as JSON from a mission's web page
 - Agent status (Active, Inactive, or Dead); inactive and dead agents cannot be assigned to missions
 
