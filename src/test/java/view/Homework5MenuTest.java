@@ -1,5 +1,6 @@
 package view;
 
+import model.AgentStatus;
 import controller.AccountManager;
 import model.AuditEntry;
 import model.AuditLog;
@@ -33,12 +34,24 @@ class Homework5MenuTest {
     @BeforeEach
     void setUp() throws Exception {
         connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+
+        try (java.sql.Statement s = connection.createStatement()) {
+            s.executeUpdate("CREATE TABLE missions (" +
+                    "id INTEGER PRIMARY KEY, title TEXT, " +
+                    "brief TEXT, date TEXT)");
+        }
+
         db = new ModelDatabase(connection);
         db.createTables();
+
         int hq = db.addFacility("Rose Garden", "RG");
+
         db.addAgent("Ghost", "1992-11-22", null, "field agent", hq);
+
         db.addBrief("Operation Sandtrap", "1970-11-03", "Bug the pouch.");
-        when(users.loadAll()).thenReturn(new ArrayList<>(List.of(admin, standard)));
+
+        when(users.loadAll()).thenReturn(
+                new ArrayList<>(List.of(admin, standard)));
     }
 
     @AfterEach
@@ -130,15 +143,71 @@ class Homework5MenuTest {
         String out = run(admin,
                 "1\n3\nNew Op\n2026-10-23\nSome text\n0\n"
               + "3\n3\nGlass House\nGA\n0\n"
-              + "2\n3\nWraith\n1993-12-08\n\nnotes\n2\n0\n0\n");
+              + "2\n3\nWraith\n1993-12-08\n\nnotes\n2\n1\n0\n0\n");
         assertTrue(out.contains("2. New Op"));
         assertTrue(out.contains("2. Glass House (GA)"));
         assertTrue(out.contains("2. Wraith"));
         assertEquals(2, db.getBriefs().size());
         assertEquals(2, db.getAgents().get(1).getFacilityId());
+        assertEquals(AgentStatus.ACTIVE,
+                db.getAgents().get(1).getStatus());
         verify(audit).record("agent", AuditLog.CREATE, "Brief #2");
         verify(audit).record("agent", AuditLog.CREATE, "Facility #2");
         verify(audit).record("agent", AuditLog.CREATE, "Agent #2");
+    }
+    @Test
+    void changesAgentStatusToInactive() throws Exception {
+        String out = run(admin, "2\n6\n1\n2\n0\n0\n");
+
+        assertTrue(out.contains("Agent status updated successfully!"));
+
+        assertEquals(AgentStatus.INACTIVE,
+                db.getAgents().get(0).getStatus());
+
+        verify(audit).record("agent", AuditLog.UPDATE,
+                "Agent #1 status: ACTIVE -> INACTIVE");
+    }
+
+    @Test
+    void changesAgentStatusToDead() throws Exception {
+        String out = run(admin, "2\n6\n1\n3\n0\n0\n");
+
+        assertTrue(out.contains("Agent status updated successfully!"));
+
+        assertEquals(AgentStatus.DEAD,
+                db.getAgents().get(0).getStatus());
+    }
+
+    @Test
+    void changesAgentStatusBackToActive() throws Exception {
+        db.updateAgentStatus(1, AgentStatus.INACTIVE);
+
+        String out = run(admin, "2\n6\n1\n1\n0\n0\n");
+
+        assertTrue(out.contains("Agent status updated successfully!"));
+
+        assertEquals(AgentStatus.ACTIVE,
+                db.getAgents().get(0).getStatus());
+    }
+
+    @Test
+    void rejectsInvalidAgentStatus() throws Exception {
+        String out = run(admin, "2\n6\n1\n9\n2\n0\n0\n");
+
+        assertTrue(out.contains("Invalid status. Please try again."));
+
+        assertEquals(AgentStatus.INACTIVE,
+                db.getAgents().get(0).getStatus());
+    }
+
+    @Test
+    void standardUserCannotChangeAgentStatus() throws Exception {
+        String out = run(standard, "2\n6\n0\n0\n");
+
+        assertTrue(out.contains("Invalid choice."));
+
+        assertEquals(AgentStatus.ACTIVE,
+                db.getAgents().get(0).getStatus());
     }
 
     @Test
