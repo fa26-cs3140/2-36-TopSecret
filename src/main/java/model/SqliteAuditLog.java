@@ -82,6 +82,51 @@ public class SqliteAuditLog implements AuditLog {
         return entries;
     }
 
+    // HW8 feature e: the username is sent as a parameter, never pasted into the SQL,
+    // so text such as "' OR '1'='1" is only ever compared as a name. The sort
+    // direction is one of two fixed words chosen by a boolean, not user text.
+    @Override
+    public List<AuditEntry> getEntries(String username, boolean newestFirst) {
+        List<AuditEntry> entries = new ArrayList<>();
+        String direction = newestFirst ? "DESC" : "ASC";
+        String sql = "SELECT id, timestamp, username, action, item FROM audit_log "
+                + "WHERE ? IS NULL OR username = ? "
+                + "ORDER BY timestamp " + direction + ", id " + direction;
+        String who = isBlank(username) ? null : username;
+        try (Connection conn = DriverManager.getConnection(url);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, who);
+            ps.setString(2, who);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    entries.add(new AuditEntry(rs.getInt("id"), rs.getString("timestamp"),
+                            rs.getString("username"), rs.getString("action"),
+                            rs.getString("item")));
+                }
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot read the audit log", e);
+        }
+        return entries;
+    }
+
+    // HW8 feature e: the users to choose from in the web filter
+    @Override
+    public List<String> getUsernames() {
+        List<String> names = new ArrayList<>();
+        String sql = "SELECT DISTINCT username FROM audit_log ORDER BY username";
+        try (Connection conn = DriverManager.getConnection(url);
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+            while (rs.next()) {
+                names.add(rs.getString(1));
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot read the audit log", e);
+        }
+        return names;
+    }
+
     private static boolean isBlank(String s) {
         return s == null || s.isBlank();
     }
