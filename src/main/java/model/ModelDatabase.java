@@ -36,11 +36,18 @@ public class ModelDatabase {
                 s.executeUpdate("ALTER TABLE facilities ADD COLUMN country_id " +
                         "INTEGER REFERENCES countries(id) ON DELETE RESTRICT");
             }
-
             s.executeUpdate("CREATE TABLE IF NOT EXISTS agents (" +
                     "id INTEGER PRIMARY KEY, name TEXT NOT NULL, " +
                     "date_of_birth TEXT, date_of_death TEXT, notes TEXT, " +
-                    "facility_id INTEGER NOT NULL REFERENCES facilities(id) ON DELETE RESTRICT)");
+                    "facility_id INTEGER NOT NULL REFERENCES facilities(id) ON DELETE RESTRICT, " +
+                    "status TEXT NOT NULL DEFAULT 'ACTIVE' " +
+                    "CHECK(status IN ('ACTIVE', 'INACTIVE', 'DEAD')))");
+            // HW8 Feature G: migrate existing databases to include agent status.
+            if (!hasColumn("agents", "status")) {
+                s.executeUpdate("ALTER TABLE agents ADD COLUMN status " +
+                        "TEXT NOT NULL DEFAULT 'ACTIVE' " +
+                        "CHECK(status IN ('ACTIVE', 'INACTIVE', 'DEAD'))");
+            }
 
             s.executeUpdate("CREATE TABLE IF NOT EXISTS briefs (" +
                     "id INTEGER PRIMARY KEY, title TEXT NOT NULL, " +
@@ -101,12 +108,24 @@ public class ModelDatabase {
         return getLastInsertId();
     }
 
-    public int addAgent(String name, String dob, String dod,
-                        String notes, int facilityId) throws SQLException {
-        execute("INSERT INTO agents(name,date_of_birth,date_of_death,notes,facility_id) " +
-                "VALUES (?,?,?,?,?)", name, dob, dod, notes, facilityId);
-        return getLastInsertId();
-    }
+        public int addAgent(String name, String dob, String dod,
+                String notes, int facilityId) throws SQLException {
+            return addAgent(name, dob, dod, notes, facilityId,
+                    AgentStatus.ACTIVE);
+        }
+
+        public int addAgent(String name, String dob, String dod,
+                String notes, int facilityId,
+        AgentStatus status) throws SQLException {
+
+            Objects.requireNonNull(status);
+
+            execute("INSERT INTO agents(name,date_of_birth,date_of_death,notes,facility_id,status) " +
+                            "VALUES (?,?,?,?,?,?)",
+                    name, dob, dod, notes, facilityId, status.name());
+
+            return getLastInsertId();
+        }
 
     public int addBrief(String title, String date, String text) throws SQLException {
         execute("INSERT INTO briefs(title,date,text) VALUES (?,?,?)",
@@ -169,18 +188,24 @@ public class ModelDatabase {
         return null;
     }
 
-    public List<Agent> getAgents() throws SQLException {
-        List<Agent> result = new ArrayList<>();
+        public List<Agent> getAgents() throws SQLException {
+            List<Agent> result = new ArrayList<>();
 
-        try (Statement s = connection.createStatement();
-             ResultSet r = s.executeQuery("SELECT * FROM agents ORDER BY id")) {
-            while (r.next())
-                result.add(new Agent(r.getInt("id"), r.getString("name"),
-                        r.getString("date_of_birth"), r.getString("date_of_death"),
-                        r.getString("notes"), r.getInt("facility_id")));
+            try (Statement s = connection.createStatement();
+                 ResultSet r = s.executeQuery("SELECT * FROM agents ORDER BY id")) {
+
+                while (r.next())
+                    result.add(new Agent(r.getInt("id"),
+                            r.getString("name"),
+                            r.getString("date_of_birth"),
+                            r.getString("date_of_death"),
+                            r.getString("notes"),
+                            r.getInt("facility_id"),
+                            AgentStatus.valueOf(r.getString("status"))));
+            }
+
+            return result;
         }
-        return result;
-    }
 
     public List<Brief> getBriefs() throws SQLException {
         List<Brief> result = new ArrayList<>();
@@ -348,22 +373,30 @@ public class ModelDatabase {
         return result;
     }
 
-    public List<Agent> getAgentsForMission(int missionId) throws SQLException {
-        List<Agent> result = new ArrayList<>();
-        try (PreparedStatement p = connection.prepareStatement(
-                "SELECT a.* FROM agents a " +
-                        "JOIN mission_agents ma ON ma.agent_id = a.id " +
-                        "WHERE ma.mission_id=? ORDER BY a.id")) {
-            p.setInt(1, missionId);
-            try (ResultSet r = p.executeQuery()) {
-                while (r.next())
-                    result.add(new Agent(r.getInt("id"), r.getString("name"),
-                            r.getString("date_of_birth"), r.getString("date_of_death"),
-                            r.getString("notes"), r.getInt("facility_id")));
+        public List<Agent> getAgentsForMission(int missionId) throws SQLException {
+            List<Agent> result = new ArrayList<>();
+
+            try (PreparedStatement p = connection.prepareStatement(
+                    "SELECT a.* FROM agents a " +
+                            "JOIN mission_agents ma ON ma.agent_id = a.id " +
+                            "WHERE ma.mission_id=? ORDER BY a.id")) {
+
+                p.setInt(1, missionId);
+
+                try (ResultSet r = p.executeQuery()) {
+                    while (r.next())
+                        result.add(new Agent(r.getInt("id"),
+                                r.getString("name"),
+                                r.getString("date_of_birth"),
+                                r.getString("date_of_death"),
+                                r.getString("notes"),
+                                r.getInt("facility_id"),
+                                AgentStatus.valueOf(r.getString("status"))));
+                }
             }
+
+            return result;
         }
-        return result;
-    }
 
     public List<Brief> getBriefsForMission(int missionId) throws SQLException {
         List<Brief> result = new ArrayList<>();
