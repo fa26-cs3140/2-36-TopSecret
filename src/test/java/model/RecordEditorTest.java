@@ -75,6 +75,62 @@ class RecordEditorTest {
         assertEquals("Retired", updated.getNotes());
         assertEquals(List.of("admin CREATE Agent #" + id, "admin UPDATE Agent #" + id), audit);
     }
+    @Test
+    void createsAgentWithExplicitStatus() throws Exception {
+        int id = editor.saveAgent("admin", 0, "Echo",
+                null, null, null, langley, AgentStatus.INACTIVE);
+
+        assertEquals(AgentStatus.INACTIVE,
+                db.getAgents().get(0).getStatus());
+
+        assertEquals(List.of("admin CREATE Agent #" + id), audit);
+    }
+
+    @Test
+    void updatingAgentStatusRemovesAssignments() throws Exception {
+        int id = editor.saveAgent("admin", 0, "Ghost",
+                null, null, null, langley, AgentStatus.ACTIVE);
+
+        int mission = db.addMission("Skyfall", "Recover drive",
+                "2026-01-01", langley);
+
+        db.assignAgent(mission, id);
+
+        editor.saveAgent("admin", id, "Ghost II",
+                null, null, "Retired", langley, AgentStatus.INACTIVE);
+
+        Agent agent = db.getAgents().get(0);
+
+        assertEquals("Ghost II", agent.getName());
+        assertEquals(AgentStatus.INACTIVE, agent.getStatus());
+        assertTrue(db.getMissionsForAgent(id).isEmpty());
+
+        assertEquals(List.of(
+                "admin CREATE Agent #" + id,
+                "admin UPDATE Agent #" + id), audit);
+    }
+
+    @Test
+    void rejectsNullAgentStatus() {
+        assertThrows(IllegalArgumentException.class,
+                () -> editor.saveAgent("admin", 0, "Ghost",
+                        null, null, null, langley, null));
+
+        assertTrue(audit.isEmpty());
+    }
+
+    @Test
+    void rejectsInvalidAgentFieldsWithStatus() {
+        assertThrows(IllegalArgumentException.class,
+                () -> editor.saveAgent("admin", 0, "",
+                        null, null, null, langley, AgentStatus.ACTIVE));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> editor.saveAgent("admin", 0, "Ghost",
+                        null, null, null, 0, AgentStatus.ACTIVE));
+
+        assertTrue(audit.isEmpty());
+    }
 
     @Test
     void createsAndUpdatesFacilityWithCountry() throws Exception {

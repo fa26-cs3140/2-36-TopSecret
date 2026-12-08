@@ -459,13 +459,48 @@ public class ModelDatabase {
         return execute("UPDATE briefs SET title=?, date=?, text=? WHERE id=?",
                 title, date, text, id) > 0;
     }
-
     public boolean updateAgent(int id, String name, String dob,
-                               String dod, String notes, int facilityId) throws SQLException {
+                               String dod, String notes, int facilityId)
+            throws SQLException {
+
         return execute("UPDATE agents SET name=?, date_of_birth=?, " +
                         "date_of_death=?, notes=?, facility_id=? WHERE id=?",
                 name, dob, dod, notes, facilityId, id) > 0;
     }
+    public boolean updateAgent(int id, String name, String dob,
+                               String dod, String notes, int facilityId,
+                               AgentStatus status) throws SQLException {
+
+        Objects.requireNonNull(status);
+
+        if (!connection.getAutoCommit()) {
+            throw new SQLException("Connection must use auto-commit");
+        }
+
+        connection.setAutoCommit(false);
+
+        try {
+            int updated = execute(
+                    "UPDATE agents SET name=?, date_of_birth=?, " +
+                            "date_of_death=?, notes=?, facility_id=?, status=? WHERE id=?",
+                    name, dob, dod, notes, facilityId, status.name(), id);
+
+            if (updated > 0 && status != AgentStatus.ACTIVE) {
+                execute("DELETE FROM mission_agents WHERE agent_id=?", id);
+            }
+
+            connection.commit();
+            return updated > 0;
+
+        } catch (SQLException | RuntimeException e) {
+            connection.rollback();
+            throw e;
+
+        } finally {
+            connection.setAutoCommit(true);
+        }
+    }
+
     public boolean updateAgentStatus(int agentId, AgentStatus status)
             throws SQLException {
 
