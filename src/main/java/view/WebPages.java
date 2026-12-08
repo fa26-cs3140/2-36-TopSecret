@@ -25,6 +25,9 @@ public class WebPages implements WebController.Pages {
     private final ModelDatabase database;
     private final RecordPages records;
 
+    // HW8 feature d: which web users have been sent a message they have not seen
+    private final model.NewMessageNotifier newMessages = new model.NewMessageNotifier(false);
+
     private final HtmlView view = new HtmlView();
 
 
@@ -58,6 +61,9 @@ public class WebPages implements WebController.Pages {
         this.missions = Objects.requireNonNull(missions);
         this.audit = Objects.requireNonNull(audit);
         this.messages = messages;
+        if (messages != null) {
+            messages.addListener(newMessages);
+        }
         this.database = new ModelDatabase(connection);
         // HW8 feature h: each agent's page shows the mission history kept in
         // this database. Setting history up is safe to repeat.
@@ -73,6 +79,19 @@ public class WebPages implements WebController.Pages {
             Map<String, String> params, UserAccount user) throws SQLException {
 
         return records.handle(method, path, params, user);
+    }
+
+    // HW8 feature d: a link to the inbox when this user has a new message
+    @Override
+    public String notice(UserAccount user) {
+        if (messages == null) {
+            return "";
+        }
+        messages.checkForNewMessages();
+        if (!newMessages.hasNewMessage(user.getUsername())) {
+            return "";
+        }
+        return "<p><strong><a href=\"/messages\">You have a new message.</a></strong></p>\n";
     }
 
     // HW8 feature i: an agent's portrait image, or null if they have none
@@ -217,6 +236,8 @@ public class WebPages implements WebController.Pages {
             return view.renderMessage("Messaging is not configured.");
         }
 
+        // HW8 feature d: opening the inbox clears the new message indicator
+        newMessages.clear(user.getUsername());
         return view.renderInbox(
                 messages.getMessagesForExactRecipient(user.getUsername()));
     }
