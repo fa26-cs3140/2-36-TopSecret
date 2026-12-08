@@ -148,4 +148,155 @@ class ModelDatabaseAgentStatusTest {
                     db.getAgents().get(0).getStatus());
         }
     }
+    @Test
+    void activeAgentCanBeAssigned() throws Exception {
+        try (Connection connection =
+                     DriverManager.getConnection("jdbc:sqlite::memory:")) {
+
+            try (Statement s = connection.createStatement()) {
+                s.executeUpdate("CREATE TABLE missions (" +
+                        "id INTEGER PRIMARY KEY, title TEXT, " +
+                        "brief TEXT, date TEXT)");
+            }
+
+            ModelDatabase db = new ModelDatabase(connection);
+            db.createTables();
+
+            int facility = db.addFacility("Langley", "HQ");
+
+            int agent = db.addAgent("Ghost", null, null,
+                    null, facility, AgentStatus.ACTIVE);
+
+            int mission = db.addMission(
+                    "Test Mission", "Brief", "2026-12-07", facility);
+
+            assertTrue(db.assignAgent(mission, agent));
+            assertEquals(1, db.getAgentsForMission(mission).size());
+            assertEquals(AgentStatus.ACTIVE,
+                    db.getAgentsForMission(mission).get(0).getStatus());
+        }
+    }
+
+    @Test
+    void inactiveAgentCannotBeAssigned() throws Exception {
+        try (Connection connection =
+                     DriverManager.getConnection("jdbc:sqlite::memory:")) {
+
+            try (Statement s = connection.createStatement()) {
+                s.executeUpdate("CREATE TABLE missions (" +
+                        "id INTEGER PRIMARY KEY, title TEXT, " +
+                        "brief TEXT, date TEXT)");
+            }
+
+            ModelDatabase db = new ModelDatabase(connection);
+            db.createTables();
+
+            int facility = db.addFacility("Langley", "HQ");
+
+            int agent = db.addAgent("Ghost", null, null,
+                    null, facility, AgentStatus.INACTIVE);
+
+            int mission = db.addMission(
+                    "Test Mission", "Brief", "2026-12-07", facility);
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> db.assignAgent(mission, agent));
+
+            assertTrue(db.getAgentsForMission(mission).isEmpty());
+        }
+    }
+
+    @Test
+    void deadAgentCannotBeAssigned() throws Exception {
+        try (Connection connection =
+                     DriverManager.getConnection("jdbc:sqlite::memory:")) {
+
+            try (Statement s = connection.createStatement()) {
+                s.executeUpdate("CREATE TABLE missions (" +
+                        "id INTEGER PRIMARY KEY, title TEXT, " +
+                        "brief TEXT, date TEXT)");
+            }
+
+            ModelDatabase db = new ModelDatabase(connection);
+            db.createTables();
+
+            int facility = db.addFacility("Langley", "HQ");
+
+            int agent = db.addAgent("Ghost", null, null,
+                    null, facility, AgentStatus.DEAD);
+
+            int mission = db.addMission(
+                    "Test Mission", "Brief", "2026-12-07", facility);
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> db.assignAgent(mission, agent));
+
+            assertTrue(db.getAgentsForMission(mission).isEmpty());
+        }
+    }
+    @Test
+    void groupAssignmentRejectsInactiveAgent() throws Exception {
+        try (Connection connection =
+                     DriverManager.getConnection("jdbc:sqlite::memory:")) {
+
+            try (Statement s = connection.createStatement()) {
+                s.executeUpdate("CREATE TABLE missions (" +
+                        "id INTEGER PRIMARY KEY, title TEXT, " +
+                        "brief TEXT, date TEXT)");
+
+                s.executeUpdate("INSERT INTO missions VALUES " +
+                        "(1, 'Test Mission', 'Brief', '2026-12-07')");
+            }
+
+            ModelDatabase db = new ModelDatabase(connection);
+            db.createTables();
+
+            int facility = db.addFacility("Langley", "HQ");
+
+            int active = db.addAgent("Ghost", null, null,
+                    null, facility, AgentStatus.ACTIVE);
+
+            int inactive = db.addAgent("Wraith", null, null,
+                    null, facility, AgentStatus.INACTIVE);
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> db.assignMission(1, facility,
+                            java.util.List.of(active, inactive)));
+
+            assertTrue(db.getAgentsForMission(1).isEmpty());
+        }
+    }
+
+    @Test
+    void groupAssignmentRejectsDeadAgent() throws Exception {
+        try (Connection connection =
+                     DriverManager.getConnection("jdbc:sqlite::memory:")) {
+
+            try (Statement s = connection.createStatement()) {
+                s.executeUpdate("CREATE TABLE missions (" +
+                        "id INTEGER PRIMARY KEY, title TEXT, " +
+                        "brief TEXT, date TEXT)");
+
+                s.executeUpdate("INSERT INTO missions VALUES " +
+                        "(1, 'Test Mission', 'Brief', '2026-12-07')");
+            }
+
+            ModelDatabase db = new ModelDatabase(connection);
+            db.createTables();
+
+            int facility = db.addFacility("Langley", "HQ");
+
+            int active = db.addAgent("Ghost", null, null,
+                    null, facility, AgentStatus.ACTIVE);
+
+            int dead = db.addAgent("Shadow", null, null,
+                    null, facility, AgentStatus.DEAD);
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> db.assignMission(1, facility,
+                            java.util.List.of(active, dead)));
+
+            assertTrue(db.getAgentsForMission(1).isEmpty());
+        }
+    }
 }

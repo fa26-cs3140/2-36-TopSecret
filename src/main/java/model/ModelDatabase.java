@@ -224,9 +224,13 @@ public class ModelDatabase {
         if (agentIds == null || agentIds.isEmpty())
             throw new IllegalArgumentException("At least one agent required");
 
-        for (Integer id : agentIds)
-            if (id == null)
+        for (Integer id : agentIds) {
+            if (id == null) {
                 throw new IllegalArgumentException("Agent ID cannot be null");
+            }
+
+            requireActiveAgent(id);
+        }
 
         if (!connection.getAutoCommit())
             throw new SQLException("Connection must use auto-commit");
@@ -278,12 +282,20 @@ public class ModelDatabase {
             connection.setAutoCommit(true);
         }
     }
+    private void requireActiveAgent(int agentId) throws SQLException {
+        if (exists("SELECT 1 FROM agents WHERE id=? AND status<>?",
+                agentId, AgentStatus.ACTIVE.name())) {
+            throw new IllegalArgumentException(
+                    "Inactive or dead agents cannot be assigned to missions.");
+        }
+    }
 
     // Assigns one agent to a mission. The agent may belong to any facility
     // (joint operation). Returns false if the agent was already assigned.
     public boolean assignAgent(int missionId, int agentId) throws SQLException {
         requireExists("missions", missionId, "mission");
         requireExists("agents", agentId, "agent");
+        requireActiveAgent(agentId);
         if (exists("SELECT 1 FROM mission_agents WHERE mission_id=? AND agent_id=?",
                 missionId, agentId))
             return false;
