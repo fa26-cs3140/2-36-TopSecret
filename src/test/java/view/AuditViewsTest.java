@@ -1,7 +1,6 @@
 package view;
 
 import model.AuditEntry;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -9,7 +8,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 // HW8 feature e: the audit log table and its filter and sort form
-@Disabled("Feature e: form not written yet")
 class AuditViewsTest {
 
     private final AuditViews views = new AuditViews();
