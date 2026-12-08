@@ -26,6 +26,29 @@ Agent portraits (feature i, Smayan Sangoju)
     controller.MultipartForm (reads the upload without a library),
     view.PortraitViews.
 
+New message indicator (feature d, Lina Toufik)
+  - When a logged-in user is sent a message, the next web page they load shows
+    "You have a new message." with a link to their inbox, and the terminal shows
+    a notice the next time the top menu is displayed.
+  - Event-driven (observer): the message store raises an event for each new
+    message and model.NewMessageNotifier listens and remembers the recipient.
+    The store also checks for messages saved by another copy of the program
+    (the web server or another terminal) on each page load or menu display.
+  - Opening the inbox (web) or reading messages (terminal) clears the notice.
+    Messages from before the user logged in do not count as new.
+  - Classes: model.MessageListener, model.NewMessageNotifier; changes to
+    MessageStore, SqliteMessageStore, MessageMenu, WebPages, WebController.
+
+Audit log filter and sort (feature e, Lina Toufik)
+  - The web audit log has a form (GET, no JavaScript) to show one user's events
+    or everyone's, sorted by date oldest first or newest first.
+  - Safe from SQL injection: the user name is a PreparedStatement parameter, never
+    part of the SQL text, and the sort direction is one of two fixed words picked
+    by a boolean. Input such as ' OR '1'='1 just matches no user.
+  - The audit log is now shown as a table (Date, User, Action, Item).
+  - Classes: view.AuditViews; AuditLog.getEntries(user, newestFirst) and
+    AuditLog.getUsernames(), implemented in SqliteAuditLog.
+
 Fixes from Homework 6 grading (Smayan Sangoju)
   - Integration tests renamed to the ClassAClassBTest convention:
     MissionMenuSqliteMissionStoreTest, MissionStoreSqliteMissionStoreTest.

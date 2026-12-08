@@ -17,9 +17,9 @@ The first run creates an admin account. Create an account in the terminal before
 
 ## Features
 
-- User accounts with admin and standard access, and an audit log
+- User accounts with admin and standard access, and an audit log (filter by user and sort by date on the web)
 - Records for briefs, agents, facilities, countries, and missions (admins can add, edit, and delete)
-- Messages between agents
+- Messages between agents, with a new message indicator on the next page or menu
 - Web sessions that time out after 30 minutes
 - Agent mission history and agent portraits (portraits are saved in `portraits/`, not in git)
 
