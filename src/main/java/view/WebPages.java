@@ -102,9 +102,9 @@ public class WebPages implements WebController.Pages {
             case "/agents":
                 html = view.renderLinkedTable(
                         List.of("ID", "Name", "Date of Birth",
-                                "Date of Death", "Notes", "Facility"),
+                                "Date of Death", "Notes", "Facility", "Status"),
                         rows("SELECT a.id,a.name,a.date_of_birth,a.date_of_death,"
-                                + "a.notes,f.name FROM agents a "
+                                + "a.notes,f.name,a.status FROM agents a "
                                 + "LEFT JOIN facilities f ON f.id = a.facility_id "
                                 + "ORDER BY a.id"),
                         path);
