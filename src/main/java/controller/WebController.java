@@ -271,6 +271,10 @@ public class WebController {
 
                 title = "Message";
                 body = webPages.renderMessageDetails(messageId, user);
+            } else if (path.equals("/audit")) {
+                // HW8 feature e: the user filter and date sort come from the query string
+                PageResult result = pages.handle(method, path, queryParams(exchange), user);
+                body = result == null ? pages.render(path, user) : result.body();
             } else {
                 body = pages.render(path, user);
             }
@@ -352,6 +356,13 @@ public class WebController {
     // HW8 feature d: the new message indicator for this user, or ""
     private String notice(UserAccount user) throws Exception {
         return Objects.toString(pages.notice(user), "");
+    }
+
+    // HW8 feature e: the fields of the address's query string
+    private Map<String, String> queryParams(HttpExchange exchange) {
+        String query = exchange.getRequestURI().getRawQuery();
+        return query == null ? new HashMap<>()
+                : decodeForm(query.getBytes(StandardCharsets.UTF_8));
     }
 
     private void sendStylesheet(HttpExchange exchange) throws IOException {
