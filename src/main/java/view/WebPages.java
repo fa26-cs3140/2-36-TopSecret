@@ -1,6 +1,5 @@
 package view;
 
-import model.AuditEntry;
 import model.AuditLog;
 import model.Mission;
 import model.MissionStore;
@@ -24,6 +23,9 @@ public class WebPages implements WebController.Pages {
 
     private final ModelDatabase database;
     private final RecordPages records;
+
+    // HW8 feature e: the audit log page with its filter and sort form
+    private final AuditViews auditViews = new AuditViews();
 
     // HW8 feature d: which web users have been sent a message they have not seen
     private final model.NewMessageNotifier newMessages = new model.NewMessageNotifier(false);
@@ -78,7 +80,27 @@ public class WebPages implements WebController.Pages {
             String method, String path,
             Map<String, String> params, UserAccount user) throws SQLException {
 
+        if (path.equals("/audit")) {
+            return auditPage(params, user);
+        }
         return records.handle(method, path, params, user);
+    }
+
+    // HW8 feature e: the audit log for admins, filtered by user (the "user" field,
+    // blank for everyone) and sorted by date ("sort" is "desc" for newest first).
+    private PageResult auditPage(Map<String, String> params, UserAccount user) {
+        if (!user.isAdmin()) {
+            return PageResult.error(403, "audit",
+                    view.renderMessage("Administrator access required."));
+        }
+        String who = params.getOrDefault("user", "").strip();
+        boolean newestFirst = "desc".equals(params.get("sort"));
+
+        audit.record(user.getUsername(), AuditLog.READ, "Web audit log");
+
+        return PageResult.page("audit", auditViews.html(
+                audit.getEntries(who.isEmpty() ? null : who, newestFirst),
+                audit.getUsernames(), who, newestFirst));
     }
 
     // HW8 feature d: a link to the inbox when this user has a new message
@@ -130,16 +152,8 @@ public class WebPages implements WebController.Pages {
                         "Administrator access required.");
             }
 
-            audit.record(
-                    user.getUsername(),
-                    AuditLog.READ,
-                    "Web audit log");
-
-            return view.renderAuditLog(
-                    audit.getEntries()
-                            .stream()
-                            .map(AuditEntry::toString)
-                            .collect(Collectors.toList()));
+            // HW8 feature e: with no choices, everyone's events, oldest first
+            return auditPage(Map.of(), user).body();
         }
 
         String html;

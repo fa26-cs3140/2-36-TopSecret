@@ -102,7 +102,8 @@ public class WebPagesTest {
 
     @Test
     void rendersAuditForAdministrator() throws Exception {
-        when(audit.getEntries()).thenReturn(List.of(
+        // HW8 feature e: the page asks for everyone's events, oldest first
+        when(audit.getEntries(null, false)).thenReturn(List.of(
                 new AuditEntry(
                         1, "today", "Lina", "READ", "Brief #1")
         ));
