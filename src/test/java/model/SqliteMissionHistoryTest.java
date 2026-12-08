@@ -2,7 +2,6 @@ package model;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
@@ -13,8 +12,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 // Tests for an agent's mission history (HW8 feature h), with a real in-memory database.
-// Disabled until SqliteMissionHistory is implemented.
-@Disabled("SqliteMissionHistory is not implemented yet")
 class SqliteMissionHistoryTest {
 
     private static final String TIMESTAMP = "\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}";

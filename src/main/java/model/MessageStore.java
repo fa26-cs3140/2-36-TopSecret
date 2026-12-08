@@ -32,4 +32,14 @@ public interface MessageStore {
     // HW7 Part C: Mark a message as read in the database.
     // Only the intended recipient can mark it as read.
     void markAsRead(int messageId, String username);
+
+    // HW8 feature d: the listener is told about each new message.
+    // Stores that do not raise events can ignore it.
+    default void addListener(MessageListener listener) {
+    }
+
+    // HW8 feature d: raises an event for any message saved since the last check,
+    // including messages saved by another copy of the program.
+    default void checkForNewMessages() {
+    }
 }

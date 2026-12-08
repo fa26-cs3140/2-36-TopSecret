@@ -72,4 +72,65 @@ class SqliteAuditLogTest {
         Files.createDirectory(dir.resolve("taken.db"));
         assertThrows(IllegalStateException.class, () -> new SqliteAuditLog(dir.resolve("taken.db"), fixed));
     }
+
+    // HW8 feature e: three events recorded out of date order, by two users
+    private AuditLog threeEvents(Path db) {
+        new SqliteAuditLog(db, at("2026-12-02T12:00:00Z")).record("bob", AuditLog.READ, "Brief #1");
+        new SqliteAuditLog(db, at("2026-12-02T09:00:00Z")).record("lina", AuditLog.CREATE, "Agent: Ghost");
+        new SqliteAuditLog(db, at("2026-12-02T15:00:00Z")).record("bob", AuditLog.DELETE, "Brief #1");
+        return new SqliteAuditLog(db);
+    }
+
+    private static Clock at(String instant) {
+        return Clock.fixed(Instant.parse(instant), ZoneOffset.UTC);
+    }
+
+    private static List<String> times(List<AuditEntry> entries) {
+        return entries.stream().map(e -> e.getTimestamp().substring(11, 13)).toList();
+    }
+
+    @Test
+    void sortsByDateOldestOrNewestFirst() {
+        AuditLog log = threeEvents(dir.resolve("test.db"));
+        assertEquals(List.of("09", "12", "15"), times(log.getEntries(null, false)));
+        assertEquals(List.of("15", "12", "09"), times(log.getEntries(null, true)));
+        assertEquals(3, log.getEntries(" ", false).size());
+    }
+
+    @Test
+    void filtersByOneUser() {
+        AuditLog log = threeEvents(dir.resolve("test.db"));
+        List<AuditEntry> bob = log.getEntries("bob", true);
+        assertEquals(List.of("15", "12"), times(bob));
+        assertTrue(bob.stream().allMatch(e -> e.getUsername().equals("bob")));
+        assertEquals("CREATE", log.getEntries("lina", false).get(0).getAction());
+        assertTrue(log.getEntries("nobody", false).isEmpty());
+    }
+
+    @Test
+    void sqlInjectionInTheUserFilterMatchesNothing() {
+        AuditLog log = threeEvents(dir.resolve("test.db"));
+        assertTrue(log.getEntries("' OR '1'='1", false).isEmpty());
+        assertTrue(log.getEntries("bob'; DROP TABLE audit_log; --", false).isEmpty());
+        assertEquals(3, log.getEntries().size());
+    }
+
+    @Test
+    void usernamesAreListedOnceInOrder() {
+        AuditLog log = threeEvents(dir.resolve("test.db"));
+        assertEquals(List.of("bob", "lina"), log.getUsernames());
+        assertTrue(new SqliteAuditLog(dir.resolve("empty.db")).getUsernames().isEmpty());
+    }
+
+    @Test
+    void filterAndUsernamesReportAMissingTable() throws Exception {
+        Path db = dir.resolve("test.db");
+        AuditLog log = new SqliteAuditLog(db, fixed);
+        try (var c = java.sql.DriverManager.getConnection("jdbc:sqlite:" + db);
+             var st = c.createStatement()) {
+            st.execute("DROP TABLE audit_log");
+        }
+        assertThrows(IllegalStateException.class, () -> log.getEntries("bob", false));
+        assertThrows(IllegalStateException.class, log::getUsernames);
+    }
 }

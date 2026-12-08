@@ -112,4 +112,52 @@ class SqliteMessageStoreTest {
         Files.createDirectory(dir.resolve("taken.db"));
         assertThrows(IllegalStateException.class, () -> new SqliteMessageStore(dir.resolve("taken.db")));
     }
+
+    // HW8 feature d: sending raises one event per message for each listener
+    @Test
+    void sendTellsTheListeners() {
+        MessageStore store = new SqliteMessageStore(db, fixed);
+        List<Message> heard = new java.util.ArrayList<>();
+        store.addListener(heard::add);
+        store.send("smayan", "ghost", "first");
+        store.send("lina", "Siren", "second");
+        assertEquals(2, heard.size());
+        assertEquals("Ghost", heard.get(0).getAgentName());
+        assertEquals("second", heard.get(1).getText());
+        store.checkForNewMessages();
+        assertEquals(2, heard.size());
+    }
+
+    // HW8 feature d: a message saved by another copy of the program (the web
+    // server or another terminal) is found on the next check
+    @Test
+    void checkFindsMessagesSavedByAnotherCopy() {
+        MessageStore mine = new SqliteMessageStore(db, fixed);
+        List<Message> heard = new java.util.ArrayList<>();
+        mine.addListener(heard::add);
+        new SqliteMessageStore(db, fixed).send("smayan", "Ghost", "from the web");
+        assertTrue(heard.isEmpty());
+        mine.checkForNewMessages();
+        assertEquals(1, heard.size());
+        assertEquals("from the web", heard.get(0).getText());
+        mine.checkForNewMessages();
+        assertEquals(1, heard.size());
+    }
+
+    // HW8 feature d: messages saved before the store was opened are not new
+    @Test
+    void messagesFromBeforeOpeningAreNotNew() {
+        new SqliteMessageStore(db, fixed).send("smayan", "Ghost", "old news");
+        MessageStore store = new SqliteMessageStore(db, fixed);
+        List<Message> heard = new java.util.ArrayList<>();
+        store.addListener(heard::add);
+        store.checkForNewMessages();
+        assertTrue(heard.isEmpty());
+    }
+
+    @Test
+    void checkReportsAMissingAgentsTable() {
+        MessageStore store = new SqliteMessageStore(dir.resolve("empty.db"), fixed);
+        assertThrows(IllegalStateException.class, store::checkForNewMessages);
+    }
 }

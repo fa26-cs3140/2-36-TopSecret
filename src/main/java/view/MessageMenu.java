@@ -5,6 +5,7 @@ import model.AuditLog;
 import model.Message;
 import model.MessageStore;
 import model.ModelDatabase;
+import model.NewMessageNotifier;
 import model.UserAccount;
 import java.io.PrintStream;
 import java.sql.SQLException;
@@ -22,6 +23,9 @@ public class MessageMenu {
     private final UserAccount user;
     private final Scanner in;
     private final PrintStream out;
+
+    // HW8 feature d: knows when this user is sent a new message
+    private NewMessageNotifier notifier;
 
     public MessageMenu(MessageStore messages, ModelDatabase database, AuditLog audit,
                        UserAccount user, Scanner in, PrintStream out) {
@@ -57,6 +61,23 @@ public class MessageMenu {
         if (count > 0) {
             out.println("You have " + count + (count == 1 ? " message" : " messages")
                     + ". Open Messages to read them.");
+        }
+    }
+
+    // HW8 feature d: listen for new messages while this user is logged in
+    public void setNotifier(NewMessageNotifier notifier) {
+        this.notifier = notifier;
+        messages.addListener(notifier);
+    }
+
+    // HW8 feature d: shown each time the top menu is displayed
+    public void printNewMessageNotice() {
+        if (notifier == null) {
+            return;
+        }
+        messages.checkForNewMessages();
+        if (notifier.hasNewMessage(user.getUsername())) {
+            out.println("*** You have a new message. Choose 3 (Messages) to read it. ***");
         }
     }
 
@@ -100,6 +121,9 @@ public class MessageMenu {
     }
 
     void readMessages() {
+        if (notifier != null) {
+            notifier.clear(user.getUsername());
+        }
         List<Message> inbox = messages.getMessagesFor(user.getUsername());
         if (inbox.isEmpty()) {
             out.println("You have no messages.");

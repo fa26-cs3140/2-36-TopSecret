@@ -44,3 +44,5 @@ bin/
 
 database/missions.db
 users.cip
+# HW8: agent portraits uploaded while the program runs
+portraits/

@@ -35,6 +35,7 @@ class WebControllerSessionTest {
             .followRedirects(HttpClient.Redirect.NEVER).build();
 
     private Map<String, String> lastParams;
+    private AccountManager accounts;
     private WebController controller;
 
     // Pages that answer with simple text so the routing can be checked
@@ -64,7 +65,7 @@ class WebControllerSessionTest {
 
     @BeforeEach
     void setUp() {
-        AccountManager accounts = new AccountManager(new UserStore() {
+        accounts = new AccountManager(new UserStore() {
             @Override
             public List<UserAccount> loadAll() {
                 return new ArrayList<>(saved);
@@ -109,6 +110,35 @@ class WebControllerSessionTest {
                 "username=" + username + "&password=Hello123", null);
         assertEquals(303, response.statusCode());
         return response.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0];
+    }
+
+    // ---------- Construction ----------
+
+    @Test
+    void twoArgumentConstructorBuildsAStoppedServerThatCanAuthenticate() {
+        WebController standard = new WebController(accounts, pages);
+
+        assertEquals("Lina", standard.authenticate("Lina", "Hello123").getUsername());
+        assertNull(standard.authenticate("Lina", "wrong"));
+        assertThrows(IllegalStateException.class, standard::getPort);
+    }
+
+    @Test
+    void threeArgumentConstructorKeepsSessionsInMemory() throws Exception {
+        WebController other = new WebController(accounts, pages, 0);
+        other.start();
+        try {
+            HttpResponse<String> response = client.send(HttpRequest.newBuilder(
+                            URI.create("http://localhost:" + other.getPort() + "/login"))
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(HttpRequest.BodyPublishers.ofString("username=Lina&password=Hello123"))
+                    .build(), HttpResponse.BodyHandlers.ofString());
+
+            assertEquals(303, response.statusCode());
+            assertTrue(response.headers().firstValue("Set-Cookie").orElseThrow().startsWith("SESSION="));
+        } finally {
+            other.stop();
+        }
     }
 
     // ---------- Session timeout ----------
@@ -318,6 +348,38 @@ class WebControllerSessionTest {
 
         assertEquals(405, request("POST", "/agents/7", "", cookie).statusCode());
         assertEquals(405, request("POST", "/countries", "", cookie).statusCode());
+    }
+
+    // ---------- HW8: portraits when the pages do not support them ----------
+
+    @Test
+    void portraitIsNotFoundWhenPagesHaveNoPortraits() throws Exception {
+        String cookie = login("Admin");
+
+        assertEquals(404, get("/agents/7/portrait", cookie).statusCode());
+        assertTrue(handled.isEmpty());
+    }
+
+    @Test
+    void uploadIsNotFoundWhenPagesHaveNoPortraits() throws Exception {
+        HttpResponse<String> response = client.send(HttpRequest.newBuilder(
+                        URI.create("http://localhost:" + controller.getPort() + "/agents/7/portrait"))
+                .header("Cookie", login("Admin"))
+                .header("Content-Type", "multipart/form-data; boundary=b")
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        "--b\r\nContent-Disposition: form-data; name=\"portrait\"\r\n\r\nx\r\n--b--\r\n"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(404, response.statusCode());
+        assertTrue(handled.isEmpty());
+    }
+
+    @Test
+    void portraitAddressMustBeAnAgentNumber() throws Exception {
+        String cookie = login("Admin");
+
+        assertEquals(404, get("/agents/x/portrait", cookie).statusCode());
+        assertEquals(404, get("/agents/7/portrait/extra", cookie).statusCode());
     }
 
     // A clock the tests can move forward to check the timeout

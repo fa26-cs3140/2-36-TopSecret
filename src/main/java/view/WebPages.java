@@ -1,6 +1,5 @@
 package view;
 
-import model.AuditEntry;
 import model.AuditLog;
 import model.Mission;
 import model.MissionStore;
@@ -25,6 +24,12 @@ public class WebPages implements WebController.Pages {
     private final ModelDatabase database;
     private final RecordPages records;
 
+    // HW8 feature e: the audit log page with its filter and sort form
+    private final AuditViews auditViews = new AuditViews();
+
+    // HW8 feature d: which web users have been sent a message they have not seen
+    private final model.NewMessageNotifier newMessages = new model.NewMessageNotifier(false);
+
     private final HtmlView view = new HtmlView();
 
 
@@ -42,12 +47,31 @@ public class WebPages implements WebController.Pages {
             AuditLog audit,
             MessageStore messages) throws SQLException {
 
+        this(connection, missions, audit, messages,
+                new model.FilePortraitStore(model.FilePortraitStore.DEFAULT_FOLDER));
+    }
+
+    // HW8 feature i: portraits are saved in the given store (a folder on disk)
+    public WebPages(
+            Connection connection,
+            MissionStore missions,
+            AuditLog audit,
+            MessageStore messages,
+            model.PortraitStore portraits) throws SQLException {
+
         this.connection = Objects.requireNonNull(connection);
         this.missions = Objects.requireNonNull(missions);
         this.audit = Objects.requireNonNull(audit);
         this.messages = messages;
+        if (messages != null) {
+            messages.addListener(newMessages);
+        }
         this.database = new ModelDatabase(connection);
-        this.records = new RecordPages(database, audit);
+        // HW8 feature h: each agent's page shows the mission history kept in
+        // this database. Setting history up is safe to repeat.
+        this.records = new RecordPages(database, audit, agentId ->
+                new model.SqliteMissionHistory(connection).getHistoryForAgent(agentId),
+                portraits);
     }
 
     // HW7: one record's page and the add/edit forms. Null for any other address.
@@ -56,7 +80,54 @@ public class WebPages implements WebController.Pages {
             String method, String path,
             Map<String, String> params, UserAccount user) throws SQLException {
 
+        if (path.equals("/audit")) {
+            return auditPage(params, user);
+        }
         return records.handle(method, path, params, user);
+    }
+
+    // HW8 feature e: the audit log for admins, filtered by user (the "user" field,
+    // blank for everyone) and sorted by date ("sort" is "desc" for newest first).
+    private PageResult auditPage(Map<String, String> params, UserAccount user) {
+        if (!user.isAdmin()) {
+            return PageResult.error(403, "audit",
+                    view.renderMessage("Administrator access required."));
+        }
+        String who = params.getOrDefault("user", "").strip();
+        boolean newestFirst = "desc".equals(params.get("sort"));
+
+        audit.record(user.getUsername(), AuditLog.READ, "Web audit log");
+
+        return PageResult.page("audit", auditViews.html(
+                audit.getEntries(who.isEmpty() ? null : who, newestFirst),
+                audit.getUsernames(), who, newestFirst));
+    }
+
+    // HW8 feature d: a link to the inbox when this user has a new message
+    @Override
+    public String notice(UserAccount user) {
+        if (messages == null) {
+            return "";
+        }
+        messages.checkForNewMessages();
+        if (!newMessages.hasNewMessage(user.getUsername())) {
+            return "";
+        }
+        return "<p><strong><a href=\"/messages\">You have a new message.</a></strong></p>\n";
+    }
+
+    // HW8 feature i: an agent's portrait image, or null if they have none
+    @Override
+    public synchronized model.Portrait portrait(int agentId) throws SQLException {
+        return records.portrait(agentId);
+    }
+
+    // HW8 feature i: saves an uploaded portrait for an agent
+    @Override
+    public synchronized PageResult savePortrait(
+            int agentId, byte[] image, UserAccount user) throws SQLException {
+
+        return records.savePortrait(agentId, image, user);
     }
 
     @Override
@@ -81,16 +152,8 @@ public class WebPages implements WebController.Pages {
                         "Administrator access required.");
             }
 
-            audit.record(
-                    user.getUsername(),
-                    AuditLog.READ,
-                    "Web audit log");
-
-            return view.renderAuditLog(
-                    audit.getEntries()
-                            .stream()
-                            .map(AuditEntry::toString)
-                            .collect(Collectors.toList()));
+            // HW8 feature e: with no choices, everyone's events, oldest first
+            return auditPage(Map.of(), user).body();
         }
 
         String html;
@@ -187,6 +250,8 @@ public class WebPages implements WebController.Pages {
             return view.renderMessage("Messaging is not configured.");
         }
 
+        // HW8 feature d: opening the inbox clears the new message indicator
+        newMessages.clear(user.getUsername());
         return view.renderInbox(
                 messages.getMessagesForExactRecipient(user.getUsername()));
     }

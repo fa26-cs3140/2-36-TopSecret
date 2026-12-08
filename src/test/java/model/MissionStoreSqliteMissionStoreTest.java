@@ -8,7 +8,7 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
 
-class MissionStoreIntegrationTest {
+class MissionStoreSqliteMissionStoreTest {
 
     private static final Path REAL_TSV = SqliteMissionStore.DEFAULT_TSV_FILE;
 

@@ -1,6 +1,8 @@
 package controller;
 
 import model.MemorySessionStore;
+import model.Portrait;
+import model.PortraitStore;
 import model.SessionStore;
 import model.UserAccount;
 import com.sun.net.httpserver.HttpExchange;
@@ -32,6 +34,24 @@ public class WebController {
                                   Map<String, String> params,
                                   UserAccount user) throws Exception {
             return null;
+        }
+
+        // HW8 feature i: an agent's portrait image, or null if there is none
+        default Portrait portrait(int agentId) throws Exception {
+            return null;
+        }
+
+        // HW8 feature i: saves an uploaded portrait for an agent.
+        // Returns null when portraits are not supported.
+        default PageResult savePortrait(int agentId, byte[] image,
+                                        UserAccount user) throws Exception {
+            return null;
+        }
+
+        // HW8 feature d: HTML shown at the top of every page, such as a new
+        // message indicator. Empty when there is nothing to show.
+        default String notice(UserAccount user) throws Exception {
+            return "";
         }
     }
 
@@ -168,9 +188,11 @@ public class WebController {
             boolean sendMessage = path.equals("/messages/send");
             // HW7 Part B: add/edit forms for every record type
             boolean recordForm = RecordPages.isForm(path);
+            // HW8 feature i: an agent's portrait image (GET) and its upload (POST)
+            boolean portraitPage = path.matches("/agents/[0-9]{1,9}/portrait");
 
             String allowedMethod = sendMessage ? "POST"
-                    : recordForm ? "GET, POST" : "GET";
+                    : recordForm || portraitPage ? "GET, POST" : "GET";
             if (!List.of(allowedMethod.split(", ")).contains(method)) {
                 methodNotAllowed(exchange, allowedMethod);
                 return;
@@ -201,6 +223,11 @@ public class WebController {
 
             if (recordForm || RecordPages.isDetail(path)) {
                 showRecordPage(exchange, method, path, user);
+                return;
+            }
+
+            if (portraitPage) {
+                handlePortrait(exchange, method, path, user);
                 return;
             }
 
@@ -244,12 +271,16 @@ public class WebController {
 
                 title = "Message";
                 body = webPages.renderMessageDetails(messageId, user);
+            } else if (path.equals("/audit")) {
+                // HW8 feature e: the user filter and date sort come from the query string
+                PageResult result = pages.handle(method, path, queryParams(exchange), user);
+                body = result == null ? pages.render(path, user) : result.body();
             } else {
                 body = pages.render(path, user);
             }
 
             send(exchange, 200,
-                    view.renderPage(title, body, user.isAdmin()));
+                    view.renderPage(title, notice(user) + body, user.isAdmin()));
 
         } catch (IllegalArgumentException e) {
             send(exchange, 400, loginForm("Invalid request."));
@@ -318,8 +349,20 @@ public class WebController {
             redirect(exchange, result.redirect());
         } else {
             send(exchange, result.status(), view.renderPage(
-                    result.title(), result.body(), user.isAdmin()));
+                    result.title(), notice(user) + result.body(), user.isAdmin()));
         }
+    }
+
+    // HW8 feature d: the new message indicator for this user, or ""
+    private String notice(UserAccount user) throws Exception {
+        return Objects.toString(pages.notice(user), "");
+    }
+
+    // HW8 feature e: the fields of the address's query string
+    private Map<String, String> queryParams(HttpExchange exchange) {
+        String query = exchange.getRequestURI().getRawQuery();
+        return query == null ? new HashMap<>()
+                : decodeForm(query.getBytes(StandardCharsets.UTF_8));
     }
 
     private void sendStylesheet(HttpExchange exchange) throws IOException {
@@ -477,6 +520,66 @@ public class WebController {
 
         send(exchange, 405,
                 view.renderMessage("Method not allowed."));
+    }
+
+    // HW8 feature i: GET sends the agent's portrait image, POST saves an upload
+    // (admins only). The upload arrives as a multipart form with a "portrait" file.
+    private void handlePortrait(HttpExchange exchange, String method,
+                                String path, UserAccount user) throws Exception {
+        int agentId = Integer.parseInt(path.split("/")[2]);
+
+        if (method.equals("GET")) {
+            Portrait portrait = pages.portrait(agentId);
+
+            if (portrait == null) {
+                send(exchange, 404, view.renderMessage("No portrait."));
+                return;
+            }
+
+            exchange.getResponseHeaders().set("Content-Type", portrait.getContentType());
+            // A replaced portrait shows right away instead of an old copy
+            exchange.getResponseHeaders().set("Cache-Control", "no-store");
+            exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+            exchange.sendResponseHeaders(200, portrait.getData().length);
+            exchange.getResponseBody().write(portrait.getData());
+            return;
+        }
+
+        if (!user.isAdmin()) {
+            send(exchange, 403, view.renderMessage("Administrator access required."));
+            return;
+        }
+
+        // Room for the largest image plus the form's own lines
+        int limit = PortraitStore.MAX_BYTES + 64 * 1024;
+        byte[] body = exchange.getRequestBody().readNBytes(limit + 1);
+
+        if (body.length > limit) {
+            send(exchange, 413, view.renderMessage("The image is larger than 2 MB."));
+            return;
+        }
+
+        byte[] image;
+
+        try {
+            image = new MultipartForm(
+                    exchange.getRequestHeaders().getFirst("Content-Type"), body)
+                    .file("portrait");
+        } catch (IllegalArgumentException e) {
+            send(exchange, 400, view.renderMessage(e.getMessage()));
+            return;
+        }
+
+        PageResult result = pages.savePortrait(agentId, image, user);
+
+        if (result == null) {
+            send(exchange, 404, view.renderMessage("Page not found."));
+        } else if (result.isRedirect()) {
+            redirect(exchange, result.redirect());
+        } else {
+            send(exchange, result.status(), view.renderPage(
+                    result.title(), result.body(), user.isAdmin()));
+        }
     }
 
     private void redirect(

@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 // Messages for agents stored in SQLite.
 // Keeps existing Member D functionality and adds
@@ -23,6 +24,12 @@ public class SqliteMessageStore implements MessageStore {
 
     private final String url;
     private final Clock clock;
+
+    // HW8 feature d: who is told about new messages, and the newest message
+    // id they have been told about. Messages from before this store was
+    // opened do not count as new.
+    private final List<MessageListener> listeners = new CopyOnWriteArrayList<>();
+    private int lastSeenId;
 
     public SqliteMessageStore(Path dbFile) {
         this(dbFile, Clock.systemDefaultZone());
@@ -70,6 +77,11 @@ public class SqliteMessageStore implements MessageStore {
                         ALTER TABLE messages
                         ADD COLUMN is_read INTEGER NOT NULL DEFAULT 0
                         """);
+                }
+
+                try (ResultSet rs = st.executeQuery(
+                        "SELECT COALESCE(MAX(id), 0) FROM messages")) {
+                    lastSeenId = rs.getInt(1);
                 }
             }
 
@@ -142,7 +154,7 @@ public class SqliteMessageStore implements MessageStore {
 
                 rs.next();
 
-                return new Message(
+                Message sent = new Message(
                         rs.getInt(1),
                         name,
                         sender,
@@ -150,11 +162,58 @@ public class SqliteMessageStore implements MessageStore {
                         time,
                         false
                 );
+
+                // HW8 feature d: tell the listeners about the new message
+                checkForNewMessages();
+                return sent;
             }
 
         } catch (SQLException e) {
             throw new IllegalStateException(
                     "Cannot save the message", e);
+        }
+    }
+
+    // HW8 feature d
+    @Override
+    public void addListener(MessageListener listener) {
+        listeners.add(listener);
+    }
+
+    // HW8 feature d: one event per message saved since the last check, oldest
+    // first. Messages saved by another copy of the program count too.
+    @Override
+    public synchronized void checkForNewMessages() {
+        List<Message> arrived = new ArrayList<>();
+
+        try (Connection conn = open();
+             PreparedStatement ps = conn.prepareStatement("""
+                     SELECT m.id, a.name, m.sender,
+                            m.text, m.sent_at, m.is_read
+                     FROM messages m
+                     JOIN agents a ON a.id = m.agent_id
+                     WHERE m.id > ?
+                     ORDER BY m.id
+                     """)) {
+
+            ps.setInt(1, lastSeenId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    arrived.add(readMessage(rs));
+                }
+            }
+
+        } catch (SQLException e) {
+            throw new IllegalStateException(
+                    "Cannot check for new messages", e);
+        }
+
+        for (Message message : arrived) {
+            lastSeenId = message.getId();
+            for (MessageListener listener : listeners) {
+                listener.messageSent(message);
+            }
         }
     }
 

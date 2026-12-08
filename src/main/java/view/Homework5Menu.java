@@ -7,6 +7,7 @@ import model.AuditEntry;
 import model.AuditLog;
 import model.Brief;
 import model.Facility;
+import model.MissionHistory;
 import model.ModelDatabase;
 import model.UserAccount;
 import java.io.PrintStream;
@@ -24,6 +25,10 @@ public class Homework5Menu {
     private final UserAccount user;
     private final boolean admin;
 
+    // HW8 feature h: shown when an agent is read. Empty until one is set.
+    private MissionHistory missionHistory = agentId -> List.of();
+    private final HistoryViews historyViews = new HistoryViews();
+
     public Homework5Menu(
             ModelDatabase database,
             Scanner scanner,
@@ -40,6 +45,11 @@ public class Homework5Menu {
         this.accounts = accounts;
         this.user = user;
         this.admin = admin && user.isAdmin();
+    }
+
+    // Gives the menu the mission history to show when an agent is read
+    public void setMissionHistory(MissionHistory missionHistory) {
+        this.missionHistory = missionHistory;
     }
 
     public void run() {
@@ -220,6 +230,8 @@ public class Homework5Menu {
                         out.println("Death: " + a.getDateOfDeath());
                         out.println("Notes: " + a.getNotes());
                         out.println("Facility ID: " + a.getFacilityId());
+                        out.println(historyViews.text(
+                                missionHistory.getHistoryForAgent(id)));
 
                         auditRead("Agent #" + id);
                         found = true;

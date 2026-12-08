@@ -1,3 +1,60 @@
+CHANGE NOTES - Homework 8
+
+Agent mission history (feature h, Smayan Sangoju)
+  - A new agent_mission_history table records every assignment of an agent to a
+    mission: when it started and, once the agent is removed, when it ended.
+  - The database records it with triggers on mission_agents, so history is kept
+    no matter which screen assigns or removes an agent. Assignments made before
+    history existed are added once, with no start time.
+  - An entry stays after the mission is deleted (shown as deleted, not linked).
+  - Shown on the agent's web page as a table linking each mission, and in the
+    terminal when an agent is read from the records menu.
+  - Classes: model.MissionHistory, model.MissionHistoryEntry,
+    model.SqliteMissionHistory, view.HistoryViews.
+
+Agent portraits (feature i, Smayan Sangoju)
+  - An agent's web page shows their portrait, or "No portrait".
+  - Admins upload one from the agent's page (a file upload form, no JavaScript).
+    PNG, JPEG, and GIF up to 2 MB are accepted; the type is checked from the
+    file's contents, not its name. A new upload replaces the old one, and each
+    upload is written to the audit log.
+  - Portraits are saved on disk in portraits/ as agent-<id>.<type>, not in the
+    database. The file name comes only from the agent's id, so an upload cannot
+    be written anywhere else.
+  - GET /agents/<id>/portrait sends the image; POST to the same address uploads.
+  - Classes: model.Portrait, model.PortraitStore, model.FilePortraitStore,
+    controller.MultipartForm (reads the upload without a library),
+    view.PortraitViews.
+
+New message indicator (feature d, Lina Toufik)
+  - When a logged-in user is sent a message, the next web page they load shows
+    "You have a new message." with a link to their inbox, and the terminal shows
+    a notice the next time the top menu is displayed.
+  - Event-driven (observer): the message store raises an event for each new
+    message and model.NewMessageNotifier listens and remembers the recipient.
+    The store also checks for messages saved by another copy of the program
+    (the web server or another terminal) on each page load or menu display.
+  - Opening the inbox (web) or reading messages (terminal) clears the notice.
+    Messages from before the user logged in do not count as new.
+  - Classes: model.MessageListener, model.NewMessageNotifier; changes to
+    MessageStore, SqliteMessageStore, MessageMenu, WebPages, WebController.
+
+Audit log filter and sort (feature e, Lina Toufik)
+  - The web audit log has a form (GET, no JavaScript) to show one user's events
+    or everyone's, sorted by date oldest first or newest first.
+  - Safe from SQL injection: the user name is a PreparedStatement parameter, never
+    part of the SQL text, and the sort direction is one of two fixed words picked
+    by a boolean. Input such as ' OR '1'='1 just matches no user.
+  - The audit log is now shown as a table (Date, User, Action, Item).
+  - Classes: view.AuditViews; AuditLog.getEntries(user, newestFirst) and
+    AuditLog.getUsernames(), implemented in SqliteAuditLog.
+
+Fixes from Homework 6 grading (Smayan Sangoju)
+  - Integration tests renamed to the ClassAClassBTest convention:
+    MissionMenuSqliteMissionStoreTest, MissionStoreSqliteMissionStoreTest.
+  - The WebController constructors that had no test are now tested.
+
+
 CHANGE NOTES - Homework 7
 
 Web view: styling, menu, and countries (Team Member A, view)

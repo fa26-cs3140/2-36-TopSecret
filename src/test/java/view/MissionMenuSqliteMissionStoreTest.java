@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 // Integration tests: the menu (Member D) running on the real SQLite database (Member A)
 // loaded from the real mission_briefs.tsv file.
-class MissionMenuIntegrationTest {
+class MissionMenuSqliteMissionStoreTest {
 
     @TempDir
     Path tempDir;
