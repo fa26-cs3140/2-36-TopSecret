@@ -1,3 +1,26 @@
+CHANGE NOTES - Homework 8
+Mission Brief JSON Export (Team Member C, Feature F)
+  - Added BriefJsonExporter using Gson.
+  - Added "Download Briefs as JSON" to mission detail pages.
+  - All authenticated users can download associated briefs.
+  - Missions without briefs return an empty briefs array.
+
+Agent Status (Team Member C, Feature G)
+  - Added ACTIVE, INACTIVE, and DEAD agent statuses.
+  - Added status selection to terminal and web interfaces.
+  - Displayed status on agent list and detail pages.
+  - Prevented inactive and dead agents from receiving assignments.
+  - Automatically removed current assignments when an agent
+    becomes inactive or dead.
+  - Added database migration and transactional status updates.
+
+Testing (Team Member C)
+  - Added unit and integration tests for both features.
+  - Verified assignment restrictions and transaction rollback.
+  - Completed manual terminal and web testing.
+  - Configured JaCoCo for method coverage reporting.
+  - Achieved full method coverage for Features F and G.
+
 CHANGE NOTES - Homework 7
 
 Web view: styling, menu, and countries (Team Member A, view)
