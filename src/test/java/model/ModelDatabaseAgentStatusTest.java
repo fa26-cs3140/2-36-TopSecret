@@ -299,4 +299,149 @@ class ModelDatabaseAgentStatusTest {
             assertTrue(db.getAgentsForMission(1).isEmpty());
         }
     }
+    @Test
+    void inactiveStatusRemovesCurrentAssignments() throws Exception {
+        verifyAssignmentRemoval(AgentStatus.INACTIVE);
+    }
+
+    @Test
+    void deadStatusRemovesCurrentAssignments() throws Exception {
+        verifyAssignmentRemoval(AgentStatus.DEAD);
+    }
+
+    private void verifyAssignmentRemoval(AgentStatus status)
+            throws Exception {
+
+        try (Connection connection =
+                     DriverManager.getConnection("jdbc:sqlite::memory:")) {
+
+            try (Statement s = connection.createStatement()) {
+                s.executeUpdate("CREATE TABLE missions (" +
+                        "id INTEGER PRIMARY KEY, title TEXT, " +
+                        "brief TEXT, date TEXT)");
+            }
+
+            ModelDatabase db = new ModelDatabase(connection);
+            db.createTables();
+
+            int facility = db.addFacility("Langley", "HQ");
+
+            int agent = db.addAgent("Ghost", null, null,
+                    null, facility);
+
+            int otherAgent = db.addAgent("Wraith", null, null,
+                    null, facility);
+
+            int mission1 = db.addMission(
+                    "Mission One", "Brief", "2026-12-07", facility);
+
+            int mission2 = db.addMission(
+                    "Mission Two", "Brief", "2026-12-07", facility);
+
+            db.assignAgent(mission1, agent);
+            db.assignAgent(mission2, agent);
+            db.assignAgent(mission1, otherAgent);
+
+            assertTrue(db.updateAgentStatus(agent, status));
+
+            assertEquals(status, db.getAgents().get(0).getStatus());
+
+            assertTrue(db.getMissionsForAgent(agent).isEmpty());
+
+            assertTrue(db.getAgentsForMission(mission2).isEmpty());
+
+            assertEquals(1, db.getAgentsForMission(mission1).size());
+
+            assertEquals(otherAgent,
+                    db.getAgentsForMission(mission1).get(0).getId());
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> db.assignAgent(mission1, agent));
+        }
+    }
+
+    @Test
+    void reactivatedAgentCanReceiveAssignments() throws Exception {
+        try (Connection connection =
+                     DriverManager.getConnection("jdbc:sqlite::memory:")) {
+
+            try (Statement s = connection.createStatement()) {
+                s.executeUpdate("CREATE TABLE missions (" +
+                        "id INTEGER PRIMARY KEY, title TEXT, " +
+                        "brief TEXT, date TEXT)");
+            }
+
+            ModelDatabase db = new ModelDatabase(connection);
+            db.createTables();
+
+            int facility = db.addFacility("Langley", "HQ");
+
+            int agent = db.addAgent("Ghost", null, null,
+                    null, facility);
+
+            int mission = db.addMission(
+                    "Test Mission", "Brief", "2026-12-07", facility);
+
+            db.assignAgent(mission, agent);
+
+            assertTrue(db.updateAgentStatus(
+                    agent, AgentStatus.INACTIVE));
+
+            assertTrue(db.updateAgentStatus(
+                    agent, AgentStatus.ACTIVE));
+
+            assertTrue(db.getMissionsForAgent(agent).isEmpty());
+
+            assertTrue(db.assignAgent(mission, agent));
+
+            assertEquals(1, db.getMissionsForAgent(agent).size());
+        }
+    }
+
+    @Test
+    void updatingActiveStatusPreservesAssignments() throws Exception {
+        try (Connection connection =
+                     DriverManager.getConnection("jdbc:sqlite::memory:")) {
+
+            try (Statement s = connection.createStatement()) {
+                s.executeUpdate("CREATE TABLE missions (" +
+                        "id INTEGER PRIMARY KEY, title TEXT, " +
+                        "brief TEXT, date TEXT)");
+            }
+
+            ModelDatabase db = new ModelDatabase(connection);
+            db.createTables();
+
+            int facility = db.addFacility("Langley", "HQ");
+
+            int agent = db.addAgent("Ghost", null, null,
+                    null, facility);
+
+            int mission = db.addMission(
+                    "Test Mission", "Brief", "2026-12-07", facility);
+
+            db.assignAgent(mission, agent);
+
+            assertTrue(db.updateAgentStatus(
+                    agent, AgentStatus.ACTIVE));
+
+            assertEquals(1, db.getMissionsForAgent(agent).size());
+        }
+    }
+
+    @Test
+    void statusUpdateRejectsMissingAgentAndNullStatus() throws Exception {
+        try (Connection connection =
+                     DriverManager.getConnection("jdbc:sqlite::memory:")) {
+
+            ModelDatabase db = new ModelDatabase(connection);
+            db.createTables();
+
+            assertFalse(db.updateAgentStatus(
+                    999, AgentStatus.INACTIVE));
+
+            assertThrows(NullPointerException.class,
+                    () -> db.updateAgentStatus(999, null));
+        }
+    }
 }
