@@ -1,12 +1,10 @@
 package model;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 // HW8 feature d: the notifier remembers who has a new message until they read it
-@Disabled("Feature d: notifier not written yet")
 class NewMessageNotifierTest {
 
     private static Message to(String agentName) {
