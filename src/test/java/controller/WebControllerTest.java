@@ -1,5 +1,6 @@
 package controller;
 
+import com.google.gson.JsonParser;
 import model.UserAccount;
 import model.AuditLog;
 import model.MissionStore;
@@ -330,6 +331,97 @@ public class WebControllerTest {
                     request("GET", path, "", cookie).statusCode());
             assertEquals(403,
                     request("POST", path, "", cookie).statusCode());
+        }
+    }
+    @Test
+    void downloadsOnlyBriefsForSelectedMission(@TempDir Path dir) throws Exception {
+        Path db = dir.resolve("export.db");
+        new model.SqliteMissionStore(db);
+
+        try (var connection = DriverManager.getConnection("jdbc:sqlite:" + db)) {
+            ModelDatabase model = new ModelDatabase(connection);
+            model.createTables();
+
+            int facility = model.addFacility("Test Facility", "TF");
+
+            int mission1 = model.addMission(
+                    "Mission Alpha", "Description", "2026-01-01", facility);
+
+            int mission2 = model.addMission(
+                    "Mission Beta", "Description", "2026-01-02", facility);
+
+            int brief1 = model.addBrief(
+                    "Alpha Brief", "2026-01-01", "Alpha information");
+
+            int brief2 = model.addBrief(
+                    "Beta Brief", "2026-01-02", "Beta information");
+
+            model.attachBrief(mission1, brief1);
+            model.attachBrief(mission2, brief2);
+
+            var webPages = new WebPages(
+                    connection,
+                    mock(MissionStore.class),
+                    mock(AuditLog.class));
+
+            controller = new WebController(accounts, webPages, 0);
+            controller.start();
+
+            try {
+                String path = "/missions/" + mission1 + "/briefs/download";
+
+                // Unauthenticated users cannot download briefs.
+                assertEquals(303,
+                        request("GET", path, "", null).statusCode());
+
+                // Standard users can download briefs.
+                String cookie = login("Lina");
+                var response = request("GET", path, "", cookie);
+
+                assertEquals(200, response.statusCode());
+
+                assertEquals("application/json; charset=UTF-8",
+                        response.headers()
+                                .firstValue("Content-Type")
+                                .orElseThrow());
+
+                assertEquals(
+                        "attachment; filename=\"mission-" + mission1 + "-briefs.json\"",
+                        response.headers()
+                                .firstValue("Content-Disposition")
+                                .orElseThrow());
+
+                var json = JsonParser.parseString(response.body())
+                        .getAsJsonObject();
+
+                assertEquals(mission1, json.get("missionId").getAsInt());
+                assertEquals("Mission Alpha",
+                        json.get("missionTitle").getAsString());
+
+                var briefs = json.getAsJsonArray("briefs");
+
+                assertEquals(1, briefs.size());
+                assertEquals(brief1,
+                        briefs.get(0).getAsJsonObject().get("id").getAsInt());
+
+                assertEquals("Alpha Brief",
+                        briefs.get(0).getAsJsonObject().get("title").getAsString());
+
+                // Briefs from other missions must not appear.
+                assertFalse(response.body().contains("Beta Brief"));
+
+                // Nonexistent missions return 404.
+                assertEquals(404,
+                        request("GET", "/missions/999999/briefs/download",
+                                "", cookie).statusCode());
+
+                // Admin users can also download briefs.
+                assertEquals(200,
+                        request("GET", path, "", login("Admin")).statusCode());
+
+            } finally {
+                controller.stop();
+            }
         }
     }
 }

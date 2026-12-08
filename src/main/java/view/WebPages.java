@@ -9,13 +9,14 @@ import controller.WebController;
 import model.Message;
 import model.MessageStore;
 import model.ModelDatabase;
+import model.Brief;
+import model.BriefJsonExporter;
 
 import java.sql.*;
 import java.util.*;
 import java.util.stream.Collectors;
 
 public class WebPages implements WebController.Pages {
-
     private final Connection connection;
     private final MissionStore missions;
     private final AuditLog audit;
@@ -32,6 +33,8 @@ public class WebPages implements WebController.Pages {
 
     private final HtmlView view = new HtmlView();
 
+    private final BriefJsonExporter briefJsonExporter =
+            new BriefJsonExporter();
 
     public WebPages(
             Connection connection,
@@ -162,9 +165,9 @@ public class WebPages implements WebController.Pages {
             case "/agents":
                 html = view.renderLinkedTable(
                         List.of("ID", "Name", "Date of Birth",
-                                "Date of Death", "Notes", "Facility"),
+                                "Date of Death", "Notes", "Facility", "Status"),
                         rows("SELECT a.id,a.name,a.date_of_birth,a.date_of_death,"
-                                + "a.notes,f.name FROM agents a "
+                                + "a.notes,f.name,a.status FROM agents a "
                                 + "LEFT JOIN facilities f ON f.id = a.facility_id "
                                 + "ORDER BY a.id"),
                         path);
@@ -242,6 +245,21 @@ public class WebPages implements WebController.Pages {
         } catch (SQLException e) {
             return missions.getAllMissions();
         }
+    }
+
+    // HW8 Part C - Feature F: Export mission briefs as JSON.
+    public synchronized String exportMissionBriefs(int missionId)
+            throws SQLException {
+
+        Mission mission = database.getMission(missionId);
+
+        if (mission == null) {
+            throw new IllegalArgumentException("Mission not found.");
+        }
+
+        List<Brief> briefs = database.getBriefsForMission(missionId);
+
+        return briefJsonExporter.export(mission, briefs);
     }
 
     // HW7 Part C: Display the logged-in agent's inbox.

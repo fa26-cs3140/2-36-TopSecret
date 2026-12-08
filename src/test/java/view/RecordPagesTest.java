@@ -1,5 +1,6 @@
 package view;
 
+import model.AgentStatus;
 import controller.PageResult;
 import model.AuditEntry;
 import model.AuditLog;
@@ -134,9 +135,18 @@ class RecordPagesTest {
 
         assertEquals("Skyfall", page.title());
         assertTrue(page.body().contains("Recover the drive"));
+
         assertTrue(page.body().contains("<a href=\"/facilities/" + langley + "\">Langley Station</a>"));
+
         assertTrue(page.body().contains("<a href=\"/agents/" + ghost + "\">Ghost</a>"));
+
         assertTrue(page.body().contains("<a href=\"/briefs/" + report + "\">Harbor Report</a>"));
+
+        // HW8 Feature F: JSON download link
+        assertTrue(page.body().contains(
+                "href=\"/missions/" + skyfall + "/briefs/download\""));
+
+        assertTrue(page.body().contains("Download Briefs as JSON"));
     }
 
     @Test
@@ -289,6 +299,125 @@ class RecordPagesTest {
         assertEquals("Ghost II", db.getAgents().get(0).getName());
         assertEquals("2030-01-01", db.getAgents().get(0).getDateOfDeath());
         assertEquals(List.of("Admin UPDATE Agent #" + ghost), audit);
+    }
+    @Test
+    void agentDetailsShowStatus() throws Exception {
+        PageResult page = get("/agents/" + ghost, standard);
+
+        assertEquals(200, page.status());
+        assertTrue(page.body().contains("<dt>Status</dt>"));
+        assertTrue(page.body().contains("<dd>ACTIVE</dd>"));
+    }
+
+    @Test
+    void newAgentFormContainsStatusDropdown() throws Exception {
+        String body = get("/agents/new", admin).body();
+
+        assertTrue(body.contains("name=\"status\""));
+        assertTrue(body.contains(
+                "<option value=\"ACTIVE\" selected>Active</option>"));
+        assertTrue(body.contains(
+                "<option value=\"INACTIVE\">Inactive</option>"));
+        assertTrue(body.contains(
+                "<option value=\"DEAD\">Dead</option>"));
+    }
+
+    @Test
+    void editAgentFormShowsCurrentStatus() throws Exception {
+        db.updateAgentStatus(ghost, AgentStatus.INACTIVE);
+
+        String body = get("/agents/edit",
+                String.valueOf(ghost)).body();
+
+        assertTrue(body.contains(
+                "<option value=\"INACTIVE\" selected>Inactive</option>"));
+    }
+
+    @Test
+    void createsInactiveAgentThroughWeb() throws Exception {
+        PageResult result = post("/agents/new", Map.of(
+                "name", "Echo",
+                "facilityId", String.valueOf(langley),
+                "status", "INACTIVE"));
+
+        assertTrue(result.isRedirect());
+
+        assertEquals(AgentStatus.INACTIVE,
+                db.getAgents().get(1).getStatus());
+    }
+
+    @Test
+    void changingAgentToInactiveRemovesAssignments() throws Exception {
+        PageResult result = post("/agents/edit", Map.of(
+                "id", String.valueOf(ghost),
+                "name", "Ghost",
+                "facilityId", String.valueOf(langley),
+                "status", "INACTIVE"));
+
+        assertEquals("/agents/" + ghost, result.redirect());
+
+        assertEquals(AgentStatus.INACTIVE,
+                db.getAgents().get(0).getStatus());
+
+        assertTrue(db.getMissionsForAgent(ghost).isEmpty());
+
+        assertEquals(List.of("Admin UPDATE Agent #" + ghost), audit);
+    }
+
+    @Test
+    void changingAgentToDeadRemovesAssignments() throws Exception {
+        PageResult result = post("/agents/edit", Map.of(
+                "id", String.valueOf(ghost),
+                "name", "Ghost",
+                "facilityId", String.valueOf(langley),
+                "status", "DEAD"));
+
+        assertTrue(result.isRedirect());
+
+        assertEquals(AgentStatus.DEAD,
+                db.getAgents().get(0).getStatus());
+
+        assertTrue(db.getMissionsForAgent(ghost).isEmpty());
+    }
+
+    @Test
+    void invalidAgentStatusIsRejected() throws Exception {
+        PageResult result = post("/agents/edit", Map.of(
+                "id", String.valueOf(ghost),
+                "name", "Changed Name",
+                "facilityId", String.valueOf(langley),
+                "status", "INVALID"));
+
+        assertEquals(400, result.status());
+
+        assertTrue(result.body().contains(
+                "Please select Active, Inactive, or Dead."));
+
+        assertEquals("Ghost", db.getAgents().get(0).getName());
+
+        assertEquals(AgentStatus.ACTIVE,
+                db.getAgents().get(0).getStatus());
+
+        assertFalse(db.getMissionsForAgent(ghost).isEmpty());
+        assertTrue(audit.isEmpty());
+    }
+
+    @Test
+    void standardUserCannotChangeAgentStatus() throws Exception {
+        PageResult result = pages.handle(
+                "POST", "/agents/edit", Map.of(
+                        "id", String.valueOf(ghost),
+                        "name", "Ghost",
+                        "facilityId", String.valueOf(langley),
+                        "status", "DEAD"), standard);
+
+        assertEquals(403, result.status());
+
+        assertEquals(AgentStatus.ACTIVE,
+                db.getAgents().get(0).getStatus());
+
+        assertFalse(db.getMissionsForAgent(ghost).isEmpty());
+        assertTrue(audit.isEmpty());
     }
 
     @Test

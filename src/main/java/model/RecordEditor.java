@@ -44,6 +44,34 @@ public class RecordEditor {
         return updated(username, "Agent", id,
                 database.updateAgent(id, name, dateOfBirth, dateOfDeath, notes, facilityId));
     }
+    public int saveAgent(String username, int id, String name,
+                         String dateOfBirth, String dateOfDeath,
+                         String notes, int facilityId,
+                         AgentStatus status) throws SQLException {
+
+        name = required(name, "Name");
+        dateOfBirth = optional(dateOfBirth);
+        dateOfDeath = optional(dateOfDeath);
+        notes = optional(notes);
+
+        if (facilityId <= 0) {
+            throw new IllegalArgumentException("Facility is required");
+        }
+
+        if (status == null) {
+            throw new IllegalArgumentException("Status is required");
+        }
+
+        if (id == 0) {
+            return created(username, "Agent",
+                    database.addAgent(name, dateOfBirth,
+                            dateOfDeath, notes, facilityId, status));
+        }
+
+        return updated(username, "Agent", id,
+                database.updateAgent(id, name, dateOfBirth,
+                        dateOfDeath, notes, facilityId, status));
+    }
 
     // A countryId of 0 means the facility has no country
     public int saveFacility(String username, int id, String name, String abbreviation,

@@ -3,6 +3,7 @@ package view;
 
 import controller.AccountManager;
 import model.Agent;
+import model.AgentStatus;
 import model.AuditEntry;
 import model.AuditLog;
 import model.Brief;
@@ -74,21 +75,26 @@ public class Homework5Menu {
                 case "1" -> recordsMenu("Briefs");
                 case "2" -> recordsMenu("Agents");
                 case "3" -> recordsMenu("Facilities");
+
                 case "4" -> {
                     if (admin) viewAuditLog();
                     else out.println("Invalid choice.");
                 }
+
                 case "5" -> {
                     if (admin) addUser();
                     else out.println("Invalid choice.");
                 }
+
                 case "6" -> {
                     if (admin) manageAccess();
                     else out.println("Invalid choice.");
                 }
+
                 case "0" -> {
                     return;
                 }
+
                 default -> out.println("Invalid choice.");
             }
         }
@@ -100,51 +106,70 @@ public class Homework5Menu {
         return scanner.nextLine().trim();
     }
 
-    private void recordsMenu(String type) {
-        while (true) {
-            out.println("\n=== " + type.toUpperCase() + " ===");
-            out.println("1. List entries");
-            out.println("2. Read an entry");
+private void recordsMenu(String type) {
+    while (true) {
+        out.println("\n=== " + type.toUpperCase() + " ===");
+        out.println("1. List entries");
+        out.println("2. Read an entry");
 
-            if (admin) {
-                out.println("3. Add an entry");
-                out.println("4. Update an entry");
-                out.println("5. Delete an entry");
-            }
+        if (admin) {
+            out.println("3. Add an entry");
+            out.println("4. Update an entry");
+            out.println("5. Delete an entry");
 
-            out.println("0. Back");
-
-            String choice = prompt("Choose an option: ");
-            if (choice == null) return;
-
-            try {
-                switch (choice) {
-                    case "1" -> listEntries(type);
-                    case "2" -> readEntry(type);
-                    case "3" -> {
-                        if (admin) addEntry(type);
-                        else out.println("Invalid choice.");
-                    }
-                    case "4" -> {
-                        if (admin) updateEntry(type);
-                        else out.println("Invalid choice.");
-                    }
-                    case "5" -> {
-                        if (admin) deleteEntry(type);
-                        else out.println("Invalid choice.");
-                    }
-                    case "0" -> {
-                        return;
-                    }
-                    default -> out.println("Invalid choice.");
-                }
-            } catch (SQLException e) {
-                out.println("Database error: " + e.getMessage());
-            } catch (IllegalArgumentException | IllegalStateException e) {
-                out.println("Error: " + e.getMessage());
+            if (type.equals("Agents")) {
+                out.println("6. Change agent status");
             }
         }
+
+        out.println("0. Back");
+
+        String choice = prompt("Choose an option: ");
+        if (choice == null) return;
+
+        try {
+            switch (choice) {
+                case "1" -> listEntries(type);
+                case "2" -> readEntry(type);
+
+                case "3" -> {
+                    if (admin) addEntry(type);
+                    else out.println("Invalid choice.");
+                }
+
+                case "4" -> {
+                    if (admin) updateEntry(type);
+                    else out.println("Invalid choice.");
+                }
+
+                case "5" -> {
+                    if (admin) deleteEntry(type);
+                    else out.println("Invalid choice.");
+                }
+
+                case "6" -> {
+                    if (admin && type.equals("Agents")) {
+                        changeAgentStatus();
+                    } else {
+                        out.println("Invalid choice.");
+                    }
+                }
+
+                case "0" -> {
+                    return;
+                }
+
+                default -> out.println("Invalid choice.");
+            }
+
+        } catch (SQLException e) {
+            out.println("Database error: " + e.getMessage());
+
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            out.println("Error: " + e.getMessage());
+        }
     }
+}
 
     private void listEntries(String type) throws SQLException {
         out.println("\n=== ALL " + type.toUpperCase() + " ===");
@@ -171,7 +196,8 @@ public class Homework5Menu {
                 }
 
                 for (Agent a : agents) {
-                    out.println(a.getId() + ". " + a.getName());
+                    out.println(a.getId() + ". " + a.getName()
+                            + " [" + a.getStatus() + "]");
                     auditRead("Agent #" + a.getId());
                 }
             }
@@ -230,6 +256,7 @@ public class Homework5Menu {
                         out.println("Death: " + a.getDateOfDeath());
                         out.println("Notes: " + a.getNotes());
                         out.println("Facility ID: " + a.getFacilityId());
+                        out.println("Status: " + a.getStatus());
                         out.println(historyViews.text(
                                 missionHistory.getHistoryForAgent(id)));
 
@@ -313,6 +340,80 @@ public class Homework5Menu {
         out.println("Facility added successfully! ID: " + id);
         listEntries("Facilities");
     }
+    private void changeAgentStatus() throws SQLException {
+        listEntries("Agents");
+
+        String input = prompt("Enter agent ID: ");
+
+        if (input == null) return;
+
+        int id;
+
+        try {
+            id = Integer.parseInt(input);
+        } catch (NumberFormatException e) {
+            out.println("Invalid agent ID.");
+            return;
+        }
+
+        Agent agent = database.getAgents().stream()
+                .filter(a -> a.getId() == id)
+                .findFirst()
+                .orElse(null);
+
+        if (agent == null) {
+            out.println("Agent not found.");
+            return;
+        }
+
+        out.println("Current status: " + agent.getStatus());
+
+        AgentStatus status = promptAgentStatus(agent.getStatus());
+
+        if (status == null) return;
+
+        if (database.updateAgentStatus(id, status)) {
+            auditUpdate("Agent #" + id + " status: "
+                    + agent.getStatus() + " -> " + status);
+
+            out.println("Agent status updated successfully!");
+
+            if (status != AgentStatus.ACTIVE) {
+                out.println("Current mission assignments removed.");
+            }
+        } else {
+            out.println("Agent not found.");
+        }
+    }
+    private AgentStatus promptAgentStatus(AgentStatus defaultStatus) {
+        while (true) {
+            out.println("\nAgent Status:");
+            out.println("1. Active");
+            out.println("2. Inactive");
+            out.println("3. Dead");
+
+            String choice = prompt(
+                    "Select status (Enter to keep "
+                            + defaultStatus + "): ");
+
+            if (choice == null) {
+                return null;
+            }
+
+            switch (choice) {
+                case "":
+                    return defaultStatus;
+                case "1":
+                    return AgentStatus.ACTIVE;
+                case "2":
+                    return AgentStatus.INACTIVE;
+                case "3":
+                    return AgentStatus.DEAD;
+                default:
+                    out.println("Invalid status. Please try again.");
+            }
+        }
+    }
 
     private void addAgent() throws SQLException {
         out.println("\n=== ADD AGENT ===");
@@ -362,8 +463,11 @@ public class Homework5Menu {
             return;
         }
 
+        AgentStatus status = promptAgentStatus(AgentStatus.ACTIVE);
+
+        if (status == null) return;
         int id = database.addAgent(
-                name, dob, dod, notes, facilityId);
+                name, dob, dod, notes, facilityId, status);
 
         auditCreate("Agent #" + id);
 

@@ -2,6 +2,7 @@ package view;
 
 import controller.PageResult;
 import model.Agent;
+import model.AgentStatus;
 import model.AuditLog;
 import model.Brief;
 import model.Country;
@@ -121,6 +122,7 @@ public class RecordPages {
                 Facility f = related.getFacility(a.getFacilityId());
                 Map<String, String> rows = new LinkedHashMap<>();
                 rows.put("Name", views.text(a.getName()));
+                rows.put("Status", views.text(a.getStatus().name()));
                 rows.put("Date of birth", views.text(a.getDateOfBirth()));
                 rows.put("Date of death", views.text(a.getDateOfDeath()));
                 rows.put("Notes", views.text(a.getNotes()));
@@ -172,7 +174,10 @@ public class RecordPages {
                 title = m.getTitle();
                 body = views.details(rows) + html.renderText(m.getBrief())
                         + views.related("Agents", agentLinks(database.getAgentsForMission(id)))
-                        + views.related("Briefs", briefs);
+                        + views.related("Briefs", briefs)
+                        + "<p>" + views.link(
+                        "/missions/" + id + "/briefs/download",
+                        "Download Briefs as JSON") + "</p>";
             }
             default -> {
                 Country c = database.getCountry(id);
@@ -283,6 +288,7 @@ public class RecordPages {
                     return null;
                 }
                 values.put("name", a.getName());
+                values.put("status", a.getStatus().name());
                 values.put("dateOfBirth", a.getDateOfBirth());
                 values.put("dateOfDeath", a.getDateOfDeath());
                 values.put("notes", a.getNotes());
@@ -336,6 +342,9 @@ public class RecordPages {
                     Input.text("dateOfBirth", "Date of birth", value(values, "dateOfBirth"), false),
                     Input.text("dateOfDeath", "Date of death", value(values, "dateOfDeath"), false),
                     Input.area("notes", "Notes", value(values, "notes"), false),
+                    Input.select("status", "Status",
+                            values.getOrDefault("status", AgentStatus.ACTIVE.name()),
+                            true, statusOptions()),
                     Input.select("facilityId", "Facility", value(values, "facilityId"), true,
                             facilityOptions())));
             case "facilities" -> html.renderFacilityForm(action, value(values, "name"),
@@ -363,7 +372,8 @@ public class RecordPages {
         try {
             int saved = switch (type) {
                 case "agents" -> editor.saveAgent(who, id, p.get("name"), p.get("dateOfBirth"),
-                        p.get("dateOfDeath"), p.get("notes"), number(p.get("facilityId")));
+                        p.get("dateOfDeath"), p.get("notes"),
+                        number(p.get("facilityId")), parseAgentStatus(id, p.get("status")));
                 case "facilities" -> editor.saveFacility(who, id, p.get("name"),
                         p.get("abbreviation"), number(p.get("countryId")));
                 case "briefs" -> editor.saveBrief(who, id, p.get("title"), p.get("date"),
@@ -379,6 +389,39 @@ public class RecordPages {
             return showForm(400, type, id, p,
                     "Could not save. A record with the same name may already exist.");
         }
+    }
+    private AgentStatus parseAgentStatus(int id, String status)
+            throws SQLException {
+
+        if (status == null) {
+            if (id == 0) {
+                return AgentStatus.ACTIVE;
+            }
+
+            Agent agent = related.getAgent(id);
+
+            if (agent == null) {
+                throw new IllegalArgumentException("Agent not found.");
+            }
+
+            return agent.getStatus();
+        }
+
+        try {
+            return AgentStatus.valueOf(status);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                    "Please select Active, Inactive, or Dead.");
+        }
+    }
+    private Map<String, String> statusOptions() {
+        Map<String, String> options = new LinkedHashMap<>();
+
+        options.put("ACTIVE", "Active");
+        options.put("INACTIVE", "Inactive");
+        options.put("DEAD", "Dead");
+
+        return options;
     }
 
     private Map<String, String> facilityOptions() throws SQLException {

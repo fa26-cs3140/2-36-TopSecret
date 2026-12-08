@@ -1,5 +1,27 @@
 CHANGE NOTES - Homework 8
 
+Mission Brief JSON Export (feature f, Britney Nguyen)
+  - Added BriefJsonExporter using Gson.
+  - Added "Download Briefs as JSON" to mission detail pages.
+  - All authenticated users can download associated briefs.
+  - Missions without briefs return an empty briefs array.
+
+Agent Status (feature g, Britney Nguyen)
+  - Added ACTIVE, INACTIVE, and DEAD agent statuses.
+  - Added status selection to terminal and web interfaces.
+  - Displayed status on agent list and detail pages.
+  - Prevented inactive and dead agents from receiving assignments.
+  - Automatically removed current assignments when an agent
+    becomes inactive or dead.
+  - Added database migration and transactional status updates.
+
+Testing for features f and g (Britney Nguyen)
+  - Added unit and integration tests for both features.
+  - Verified assignment restrictions and transaction rollback.
+  - Completed manual terminal and web testing.
+  - Configured JaCoCo for method coverage reporting.
+  - Achieved full method coverage for Features F and G.
+
 Agent mission history (feature h, Smayan Sangoju)
   - A new agent_mission_history table records every assignment of an agent to a
     mission: when it started and, once the agent is removed, when it ended.

@@ -36,11 +36,18 @@ public class ModelDatabase {
                 s.executeUpdate("ALTER TABLE facilities ADD COLUMN country_id " +
                         "INTEGER REFERENCES countries(id) ON DELETE RESTRICT");
             }
-
             s.executeUpdate("CREATE TABLE IF NOT EXISTS agents (" +
                     "id INTEGER PRIMARY KEY, name TEXT NOT NULL, " +
                     "date_of_birth TEXT, date_of_death TEXT, notes TEXT, " +
-                    "facility_id INTEGER NOT NULL REFERENCES facilities(id) ON DELETE RESTRICT)");
+                    "facility_id INTEGER NOT NULL REFERENCES facilities(id) ON DELETE RESTRICT, " +
+                    "status TEXT NOT NULL DEFAULT 'ACTIVE' " +
+                    "CHECK(status IN ('ACTIVE', 'INACTIVE', 'DEAD')))");
+            // HW8 Feature G: migrate existing databases to include agent status.
+            if (!hasColumn("agents", "status")) {
+                s.executeUpdate("ALTER TABLE agents ADD COLUMN status " +
+                        "TEXT NOT NULL DEFAULT 'ACTIVE' " +
+                        "CHECK(status IN ('ACTIVE', 'INACTIVE', 'DEAD'))");
+            }
 
             s.executeUpdate("CREATE TABLE IF NOT EXISTS briefs (" +
                     "id INTEGER PRIMARY KEY, title TEXT NOT NULL, " +
@@ -64,6 +71,20 @@ public class ModelDatabase {
                     "mission_id INTEGER NOT NULL, " +
                     "brief_id INTEGER NOT NULL UNIQUE REFERENCES briefs(id) ON DELETE CASCADE, " +
                     "PRIMARY KEY(mission_id, brief_id))");
+        }
+    }
+
+    // HW8 (features a and b): a missions table made before mission rules and status
+    // existed, or made without SqliteMissionStore, gets the two columns added.
+    // Does nothing if there is no missions table yet.
+    private void ensureMissionColumns() throws SQLException {
+        if (!exists("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", "missions"))
+            return;
+        try (Statement s = connection.createStatement()) {
+            if (!hasColumn("missions", "rules"))
+                s.executeUpdate("ALTER TABLE missions ADD COLUMN rules TEXT NOT NULL DEFAULT 'LONDON'");
+            if (!hasColumn("missions", "status"))
+                s.executeUpdate("ALTER TABLE missions ADD COLUMN status TEXT NOT NULL DEFAULT 'ACTIVE'");
         }
     }
 
@@ -101,12 +122,24 @@ public class ModelDatabase {
         return getLastInsertId();
     }
 
-    public int addAgent(String name, String dob, String dod,
-                        String notes, int facilityId) throws SQLException {
-        execute("INSERT INTO agents(name,date_of_birth,date_of_death,notes,facility_id) " +
-                "VALUES (?,?,?,?,?)", name, dob, dod, notes, facilityId);
-        return getLastInsertId();
-    }
+        public int addAgent(String name, String dob, String dod,
+                String notes, int facilityId) throws SQLException {
+            return addAgent(name, dob, dod, notes, facilityId,
+                    AgentStatus.ACTIVE);
+        }
+
+        public int addAgent(String name, String dob, String dod,
+                String notes, int facilityId,
+        AgentStatus status) throws SQLException {
+
+            Objects.requireNonNull(status);
+
+            execute("INSERT INTO agents(name,date_of_birth,date_of_death,notes,facility_id,status) " +
+                            "VALUES (?,?,?,?,?,?)",
+                    name, dob, dod, notes, facilityId, status.name());
+
+            return getLastInsertId();
+        }
 
     public int addBrief(String title, String date, String text) throws SQLException {
         execute("INSERT INTO briefs(title,date,text) VALUES (?,?,?)",
@@ -169,18 +202,24 @@ public class ModelDatabase {
         return null;
     }
 
-    public List<Agent> getAgents() throws SQLException {
-        List<Agent> result = new ArrayList<>();
+        public List<Agent> getAgents() throws SQLException {
+            List<Agent> result = new ArrayList<>();
 
-        try (Statement s = connection.createStatement();
-             ResultSet r = s.executeQuery("SELECT * FROM agents ORDER BY id")) {
-            while (r.next())
-                result.add(new Agent(r.getInt("id"), r.getString("name"),
-                        r.getString("date_of_birth"), r.getString("date_of_death"),
-                        r.getString("notes"), r.getInt("facility_id")));
+            try (Statement s = connection.createStatement();
+                 ResultSet r = s.executeQuery("SELECT * FROM agents ORDER BY id")) {
+
+                while (r.next())
+                    result.add(new Agent(r.getInt("id"),
+                            r.getString("name"),
+                            r.getString("date_of_birth"),
+                            r.getString("date_of_death"),
+                            r.getString("notes"),
+                            r.getInt("facility_id"),
+                            AgentStatus.valueOf(r.getString("status"))));
+            }
+
+            return result;
         }
-        return result;
-    }
 
     public List<Brief> getBriefs() throws SQLException {
         List<Brief> result = new ArrayList<>();
@@ -199,9 +238,13 @@ public class ModelDatabase {
         if (agentIds == null || agentIds.isEmpty())
             throw new IllegalArgumentException("At least one agent required");
 
-        for (Integer id : agentIds)
-            if (id == null)
+        for (Integer id : agentIds) {
+            if (id == null) {
                 throw new IllegalArgumentException("Agent ID cannot be null");
+            }
+
+            requireActiveAgent(id);
+        }
 
         if (!connection.getAutoCommit())
             throw new SQLException("Connection must use auto-commit");
@@ -253,6 +296,13 @@ public class ModelDatabase {
             connection.setAutoCommit(true);
         }
     }
+    private void requireActiveAgent(int agentId) throws SQLException {
+        if (exists("SELECT 1 FROM agents WHERE id=? AND status<>?",
+                agentId, AgentStatus.ACTIVE.name())) {
+            throw new IllegalArgumentException(
+                    "Inactive or dead agents cannot be assigned to missions.");
+        }
+    }
 
     // Assigns one agent to a mission. The agent may belong to any facility
     // (joint operation). Returns false if the agent was already assigned.
@@ -263,6 +313,7 @@ public class ModelDatabase {
         if (!isMissionActive(missionId))
             throw new IllegalStateException(
                     "Mission #" + missionId + " is inactive: agents cannot be assigned");
+        requireActiveAgent(agentId);
         if (exists("SELECT 1 FROM mission_agents WHERE mission_id=? AND agent_id=?",
                 missionId, agentId))
             return false;
@@ -315,6 +366,7 @@ public class ModelDatabase {
         if (rules == null)
             throw new IllegalArgumentException("Mission rules are required");
         requireExists("missions", missionId, "mission");
+        ensureMissionColumns();
         execute("UPDATE missions SET rules=? WHERE id=?", rules.name(), missionId);
     }
 
@@ -324,11 +376,13 @@ public class ModelDatabase {
         if (status == null)
             throw new IllegalArgumentException("Mission status is required");
         requireExists("missions", missionId, "mission");
+        ensureMissionColumns();
         execute("UPDATE missions SET status=? WHERE id=?", status.name(), missionId);
     }
 
     // True unless the mission's status is Inactive. The mission must exist.
     private boolean isMissionActive(int missionId) throws SQLException {
+        ensureMissionColumns();
         return !exists("SELECT 1 FROM missions WHERE id=? AND status=?",
                 missionId, MissionStatus.INACTIVE.name());
     }
@@ -360,6 +414,7 @@ public class ModelDatabase {
 
     // All missions ordered by id, with their facility, agents and briefs.
     public List<Mission> getMissions() throws SQLException {
+        ensureMissionColumns();
         Map<Integer, List<Integer>> agents = loadLinks(
                 "SELECT mission_id, agent_id FROM mission_agents ORDER BY mission_id, agent_id");
         Map<Integer, List<Integer>> briefs = loadLinks(
@@ -406,22 +461,30 @@ public class ModelDatabase {
         return result;
     }
 
-    public List<Agent> getAgentsForMission(int missionId) throws SQLException {
-        List<Agent> result = new ArrayList<>();
-        try (PreparedStatement p = connection.prepareStatement(
-                "SELECT a.* FROM agents a " +
-                        "JOIN mission_agents ma ON ma.agent_id = a.id " +
-                        "WHERE ma.mission_id=? ORDER BY a.id")) {
-            p.setInt(1, missionId);
-            try (ResultSet r = p.executeQuery()) {
-                while (r.next())
-                    result.add(new Agent(r.getInt("id"), r.getString("name"),
-                            r.getString("date_of_birth"), r.getString("date_of_death"),
-                            r.getString("notes"), r.getInt("facility_id")));
+        public List<Agent> getAgentsForMission(int missionId) throws SQLException {
+            List<Agent> result = new ArrayList<>();
+
+            try (PreparedStatement p = connection.prepareStatement(
+                    "SELECT a.* FROM agents a " +
+                            "JOIN mission_agents ma ON ma.agent_id = a.id " +
+                            "WHERE ma.mission_id=? ORDER BY a.id")) {
+
+                p.setInt(1, missionId);
+
+                try (ResultSet r = p.executeQuery()) {
+                    while (r.next())
+                        result.add(new Agent(r.getInt("id"),
+                                r.getString("name"),
+                                r.getString("date_of_birth"),
+                                r.getString("date_of_death"),
+                                r.getString("notes"),
+                                r.getInt("facility_id"),
+                                AgentStatus.valueOf(r.getString("status"))));
+                }
             }
+
+            return result;
         }
-        return result;
-    }
 
     public List<Brief> getBriefsForMission(int missionId) throws SQLException {
         List<Brief> result = new ArrayList<>();
@@ -472,12 +535,81 @@ public class ModelDatabase {
         return execute("UPDATE briefs SET title=?, date=?, text=? WHERE id=?",
                 title, date, text, id) > 0;
     }
-
     public boolean updateAgent(int id, String name, String dob,
-                               String dod, String notes, int facilityId) throws SQLException {
+                               String dod, String notes, int facilityId)
+            throws SQLException {
+
         return execute("UPDATE agents SET name=?, date_of_birth=?, " +
                         "date_of_death=?, notes=?, facility_id=? WHERE id=?",
                 name, dob, dod, notes, facilityId, id) > 0;
+    }
+    public boolean updateAgent(int id, String name, String dob,
+                               String dod, String notes, int facilityId,
+                               AgentStatus status) throws SQLException {
+
+        Objects.requireNonNull(status);
+
+        if (!connection.getAutoCommit()) {
+            throw new SQLException("Connection must use auto-commit");
+        }
+
+        connection.setAutoCommit(false);
+
+        try {
+            int updated = execute(
+                    "UPDATE agents SET name=?, date_of_birth=?, " +
+                            "date_of_death=?, notes=?, facility_id=?, status=? WHERE id=?",
+                    name, dob, dod, notes, facilityId, status.name(), id);
+
+            if (updated > 0 && status != AgentStatus.ACTIVE) {
+                execute("DELETE FROM mission_agents WHERE agent_id=?", id);
+            }
+
+            connection.commit();
+            return updated > 0;
+
+        } catch (SQLException | RuntimeException e) {
+            connection.rollback();
+            throw e;
+
+        } finally {
+            connection.setAutoCommit(true);
+        }
+    }
+
+    public boolean updateAgentStatus(int agentId, AgentStatus status)
+            throws SQLException {
+
+        Objects.requireNonNull(status);
+
+        if (!connection.getAutoCommit()) {
+            throw new SQLException("Connection must use auto-commit");
+        }
+
+        connection.setAutoCommit(false);
+
+        try {
+            int updated = execute(
+                    "UPDATE agents SET status=? WHERE id=?",
+                    status.name(), agentId);
+
+            if (updated > 0 && status != AgentStatus.ACTIVE) {
+                execute(
+                        "DELETE FROM mission_agents WHERE agent_id=?",
+                        agentId);
+            }
+
+            connection.commit();
+
+            return updated > 0;
+
+        } catch (SQLException | RuntimeException e) {
+            connection.rollback();
+            throw e;
+
+        } finally {
+            connection.setAutoCommit(true);
+        }
     }
 
     public boolean updateFacility(int id, String name,

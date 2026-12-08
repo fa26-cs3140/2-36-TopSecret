@@ -215,6 +215,12 @@ public class WebController {
                 return;
             }
 
+            // HW8 Part C - Feature F: Download mission briefs.
+            if (path.matches("/missions/[0-9]+/briefs/download")) {
+                downloadMissionBriefs(exchange, path);
+                return;
+            }
+
             if (recordForm && !user.isAdmin()) {
                 send(exchange, 403,
                         view.renderMessage("Administrator access required."));
@@ -351,6 +357,55 @@ public class WebController {
             send(exchange, result.status(), view.renderPage(
                     result.title(), notice(user) + result.body(), user.isAdmin()));
         }
+    }
+    // HW8 Part C - Feature F: Send mission briefs as a JSON file.
+    private void downloadMissionBriefs(
+            HttpExchange exchange, String path) throws Exception {
+
+        if (!(pages instanceof WebPages webPages)) {
+            send(exchange, 500,
+                    view.renderMessage("Brief export is unavailable."));
+            return;
+        }
+
+        int missionId;
+
+        try {
+            missionId = Integer.parseInt(path.split("/")[2]);
+        } catch (NumberFormatException e) {
+            send(exchange, 404,
+                    view.renderMessage("Mission not found."));
+            return;
+        }
+
+        if (missionId <= 0) {
+            send(exchange, 404,
+                    view.renderMessage("Mission not found."));
+            return;
+        }
+
+        String json;
+
+        try {
+            json = webPages.exportMissionBriefs(missionId);
+        } catch (IllegalArgumentException e) {
+            send(exchange, 404,
+                    view.renderMessage("Mission not found."));
+            return;
+        }
+
+        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+
+        exchange.getResponseHeaders().set(
+                "Content-Type", "application/json; charset=UTF-8");
+
+        exchange.getResponseHeaders().set(
+                "Content-Disposition",
+                "attachment; filename=\"mission-" +
+                        missionId + "-briefs.json\"");
+
+        exchange.sendResponseHeaders(200, bytes.length);
+        exchange.getResponseBody().write(bytes);
     }
 
     // HW8 feature d: the new message indicator for this user, or ""

@@ -1,5 +1,6 @@
 package view;
 
+import model.AgentStatus;
 import controller.PageResult;
 import model.AuditEntry;
 import model.AuditLog;
@@ -117,6 +118,102 @@ class WebPagesRecordTest {
             assertEquals(2, db.getCountries().size());
 
             assertNull(pages.handle("GET", "/agents", Map.of(), standard));
+        });
+    }
+    @Test
+    void missionDetailsContainBriefDownloadLink() throws Exception {
+        withPages((pages, db) -> {
+            PageResult detail = pages.handle(
+                    "GET", "/missions/1", Map.of(), standard);
+
+            assertEquals(200, detail.status());
+
+            assertTrue(detail.body().contains(
+                    "href=\"/missions/1/briefs/download\""));
+
+            assertTrue(detail.body().contains(
+                    "Download Briefs as JSON"));
+        });
+    }
+
+    @Test
+    void exportsMissionWithNoBriefs() throws Exception {
+        withPages((pages, db) -> {
+            String json = pages.exportMissionBriefs(1);
+
+            var result = com.google.gson.JsonParser
+                    .parseString(json).getAsJsonObject();
+
+            assertEquals(1, result.get("missionId").getAsInt());
+            assertEquals("Skyfall",
+                    result.get("missionTitle").getAsString());
+
+            assertEquals(0, result.getAsJsonArray("briefs").size());
+        });
+    }
+
+    @Test
+    void rejectsExportForMissingMission() throws Exception {
+        withPages((pages, db) -> {
+            assertThrows(IllegalArgumentException.class,
+                    () -> pages.exportMissionBriefs(999999));
+        });
+    }
+    @Test
+    void agentStatusUpdatesThroughWebPages() throws Exception {
+        withPages((pages, db) -> {
+
+            PageResult result = pages.handle(
+                    "POST", "/agents/edit", Map.of(
+                            "id", "1",
+                            "name", "Ghost",
+                            "facilityId", "1",
+                            "status", "DEAD"), admin);
+
+            assertEquals("/agents/1", result.redirect());
+
+            assertEquals(AgentStatus.DEAD,
+                    db.getAgents().get(0).getStatus());
+
+            assertTrue(db.getMissionsForAgent(1).isEmpty());
+
+            PageResult detail = pages.handle(
+                    "GET", "/agents/1", Map.of(), standard);
+
+            assertEquals(200, detail.status());
+
+            assertTrue(detail.body().contains("<dd>DEAD</dd>"));
+        });
+    }
+    @Test
+    void agentListDisplaysAllStatuses() throws Exception {
+        withPages((pages, db) -> {
+
+            db.addAgent("Echo", null, null, null,
+                    1, AgentStatus.INACTIVE);
+
+            db.addAgent("Wraith", null, null, null,
+                    1, AgentStatus.DEAD);
+
+            String html = pages.render("/agents", standard);
+
+            assertTrue(html.contains("<th>Status</th>"));
+            assertTrue(html.contains("<td>ACTIVE</td>"));
+            assertTrue(html.contains("<td>INACTIVE</td>"));
+            assertTrue(html.contains("<td>DEAD</td>"));
+        });
+    }
+
+    @Test
+    void agentListReflectsUpdatedStatus() throws Exception {
+        withPages((pages, db) -> {
+
+            db.updateAgentStatus(1, AgentStatus.INACTIVE);
+
+            String html = pages.render("/agents", standard);
+
+            assertTrue(html.contains("<td>INACTIVE</td>"));
+            assertFalse(html.contains("<td>ACTIVE</td>"));
         });
     }
 }

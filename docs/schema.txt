@@ -5,12 +5,15 @@ initializing the database table, and importing plain-text mission reports from T
 
 SQL Schema Definition:
 
-CREATE TABLE IF NOT EXISTS missions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT NOT NULL,
-    brief TEXT NOT NULL,
-    date TEXT NOT NULL,
-    UNIQUE (title, date)
+CREATE TABLE IF NOT EXISTS agents (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    date_of_birth TEXT,
+    date_of_death TEXT,
+    notes TEXT,
+    facility_id INTEGER NOT NULL REFERENCES facilities(id) ON DELETE RESTRICT,
+    status TEXT NOT NULL DEFAULT 'ACTIVE'
+        CHECK(status IN ('ACTIVE', 'INACTIVE', 'DEAD'))
 );
 
 Schema Details:
@@ -29,8 +32,7 @@ Planned Tests:
 6. Test that importing the production TSV loads all 100 missions and persists across restarts.
 
 Homework 5 Tables (Team Member C, created by ModelDatabase.createTables())
-==========================================================================
-All tables live in database/missions.db. Foreign keys are switched on
+===================================================================All tables live in database/missions.db. Foreign keys are switched on
 (PRAGMA foreign_keys = ON) so the database never holds orphaned data.
 
 CREATE TABLE IF NOT EXISTS facilities (
@@ -71,7 +73,9 @@ CREATE TABLE IF NOT EXISTS mission_agents (
 Relationships
 - Facility 1 --- many Agents        (every agent has exactly one facility)
 - Facility 1 --- many Missions      (mission_facilities, one facility per mission)
-- Mission  many --- many Agents     (mission_agents, at least one agent per mission)
+- Mission many --- many Agents (mission_agents).
+  A mission may have zero current agents after assignment removal.
+  Only ACTIVE agents are eligible for new assignments.
 
 Integrity when deleting
 - A facility cannot be deleted while agents or missions still belong to it (RESTRICT).
@@ -178,6 +182,17 @@ CREATE TABLE IF NOT EXISTS agent_mission_history (
 Homework 8: Agent portraits (feature i)
 - Portraits are NOT in the database. They are image files in portraits/,
   named agent-<id>.png, .jpg, or .gif (see model.FilePortraitStore).
+
+=======
+Homework 8: Agent Status and JSON Export (Team Member C)
+- Added agents.status with ACTIVE, INACTIVE, and DEAD values.
+- Existing and new agents default to ACTIVE unless specified.
+- Only active agents can receive mission assignments.
+- Changing an agent to INACTIVE or DEAD removes all current
+  assignments within a single database transaction.
+- Reactivation allows new assignments without restoring old ones.
+- Mission brief JSON export uses the existing mission_briefs
+  table and requires no additional database tables.
 
 Where data lives
 - Every table above is in database/missions.db (created on first run).

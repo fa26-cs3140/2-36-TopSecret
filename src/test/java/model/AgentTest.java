@@ -30,4 +30,54 @@ class AgentTest {
         assertEquals("retired", a.getNotes());
         assertEquals(4, a.getFacilityId());
     }
+    @Test
+    void agentDefaultsToActive() {
+        Agent a = new Agent(1, "Ghost", null, null, null, 1);
+
+        assertEquals(AgentStatus.ACTIVE, a.getStatus());
+        assertTrue(a.isActive());
+    }
+
+    @Test
+    void constructorAcceptsExplicitStatus() {
+        Agent a = new Agent(1, "Ghost", null, null,
+                null, 1, AgentStatus.INACTIVE);
+
+        assertEquals(AgentStatus.INACTIVE, a.getStatus());
+        assertFalse(a.isActive());
+    }
+
+    @Test
+    void statusCanBeChanged() {
+        Agent a = new Agent(1, "Ghost", null, null, null, 1);
+
+        a.setStatus(AgentStatus.INACTIVE);
+        assertEquals(AgentStatus.INACTIVE, a.getStatus());
+        assertFalse(a.isActive());
+
+        a.setStatus(AgentStatus.DEAD);
+        assertEquals(AgentStatus.DEAD, a.getStatus());
+        assertFalse(a.isActive());
+
+        a.setStatus(AgentStatus.ACTIVE);
+        assertEquals(AgentStatus.ACTIVE, a.getStatus());
+        assertTrue(a.isActive());
+    }
+
+    @Test
+    void constructorRejectsNullStatus() {
+        assertThrows(NullPointerException.class,
+                () -> new Agent(1, "Ghost", null, null,
+                        null, 1, null));
+    }
+
+    @Test
+    void setterRejectsNullStatus() {
+        Agent a = new Agent(1, "Ghost", null, null, null, 1);
+
+        assertThrows(NullPointerException.class,
+                () -> a.setStatus(null));
+
+        assertEquals(AgentStatus.ACTIVE, a.getStatus());
+    }
 }
