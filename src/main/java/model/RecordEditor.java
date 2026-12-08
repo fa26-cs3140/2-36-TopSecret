@@ -114,6 +114,28 @@ public class RecordEditor {
                 database.updateMission(id, title, brief, date, facilityId));
     }
 
+    // HW8 features a and b: sets a mission's rules (Moscow or London) and its
+    // status (Active or Inactive). The change is written to the audit log.
+    public void saveMissionRulesAndStatus(String username, int missionId, MissionRules rules,
+                                          MissionStatus status) throws SQLException {
+        database.setMissionRules(missionId, rules);
+        database.setMissionStatus(missionId, status);
+        audit.record(username, AuditLog.UPDATE, "Mission #" + missionId
+                + " rules " + rules.getLabel() + ", status " + status.getLabel());
+    }
+
+    // HW8 feature c: creates a brief already linked to the mission it was added from.
+    // Allowed on inactive missions. Returns the new brief id.
+    public int saveBriefForMission(String username, int missionId, String title, String date,
+                                   String text) throws SQLException {
+        title = required(title, "Title");
+        date = required(date, "Date");
+        text = required(text, "Text");
+        int id = database.addBriefToMission(missionId, title, date, text);
+        audit.record(username, AuditLog.CREATE, "Brief #" + id + " for Mission #" + missionId);
+        return id;
+    }
+
     private int created(String username, String type, int id) {
         audit.record(username, AuditLog.CREATE, type + " #" + id);
         return id;
