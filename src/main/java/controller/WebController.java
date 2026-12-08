@@ -47,6 +47,12 @@ public class WebController {
                                         UserAccount user) throws Exception {
             return null;
         }
+
+        // HW8 feature d: HTML shown at the top of every page, such as a new
+        // message indicator. Empty when there is nothing to show.
+        default String notice(UserAccount user) throws Exception {
+            return "";
+        }
     }
 
     private final AccountManager accounts;
@@ -270,7 +276,7 @@ public class WebController {
             }
 
             send(exchange, 200,
-                    view.renderPage(title, body, user.isAdmin()));
+                    view.renderPage(title, notice(user) + body, user.isAdmin()));
 
         } catch (IllegalArgumentException e) {
             send(exchange, 400, loginForm("Invalid request."));
@@ -339,8 +345,13 @@ public class WebController {
             redirect(exchange, result.redirect());
         } else {
             send(exchange, result.status(), view.renderPage(
-                    result.title(), result.body(), user.isAdmin()));
+                    result.title(), notice(user) + result.body(), user.isAdmin()));
         }
+    }
+
+    // HW8 feature d: the new message indicator for this user, or ""
+    private String notice(UserAccount user) throws Exception {
+        return Objects.toString(pages.notice(user), "");
     }
 
     private void sendStylesheet(HttpExchange exchange) throws IOException {
