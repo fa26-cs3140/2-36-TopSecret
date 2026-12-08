@@ -10,6 +10,7 @@ import view.SearchMenu;
 import view.SessionMenu;
 import model.MissionStore;
 import model.ModelDatabase;
+import model.NewMessageNotifier;
 import model.RecordSearch;
 import model.SqliteAuditLog;
 import model.SqliteMessageStore;
@@ -175,6 +176,8 @@ public class TopSecret {
                         new SqliteMessageStore(SqliteMissionStore.DEFAULT_DB_FILE),
                         database, audit, user, scanner, System.out);
                 messageMenu.printInboxNotice();
+                // HW8 feature d: a new message shows a notice on the next menu
+                messageMenu.setNotifier(new NewMessageNotifier(true));
 
                 // Missions and agent assignments (Member A), admins only
                 AssignmentMenu assignmentMenu = new AssignmentMenu(
@@ -189,6 +192,7 @@ public class TopSecret {
                         audit, user.getUsername(), scanner, System.out);
 
                 while (true) {
+                    messageMenu.printNewMessageNotice();
                     System.out.println("\n=== TOP SECRET SYSTEM ===");
                     System.out.println("1. Existing Mission Menu");
                     System.out.println("2. Homework 5 Records Menu");
