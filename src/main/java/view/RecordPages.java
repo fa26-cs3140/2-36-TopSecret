@@ -9,6 +9,8 @@ import model.Country;
 import model.Facility;
 import model.Mission;
 import model.MissionHistory;
+import model.MissionRules;
+import model.MissionStatus;
 import model.ModelDatabase;
 import model.Portrait;
 import model.PortraitStore;
@@ -104,7 +106,7 @@ public class RecordPages {
         if (method.equals("POST")) {
             return save(type, id, params, user);
         }
-        Map<String, String> values = id == 0 ? Map.of() : currentValues(type, id);
+        Map<String, String> values = id == 0 ? newValues(type, params) : currentValues(type, id);
         return values == null ? notFound() : showForm(200, type, id, values, null);
     }
 
@@ -167,6 +169,9 @@ public class RecordPages {
                 rows.put("Title", views.text(m.getTitle()));
                 rows.put("Date", views.text(m.getDate()));
                 rows.put("Facility", f == null ? views.text(null) : facilityLink(f));
+                // HW8 features a and b
+                rows.put("Rules", views.text(m.getRules().getLabel()));
+                rows.put("Status", views.text(m.getStatus().getLabel()));
                 List<String> briefs = new ArrayList<>();
                 for (Brief b : database.getBriefsForMission(id)) {
                     briefs.add(views.link("/briefs/" + b.getId(), b.getTitle()));
@@ -177,7 +182,10 @@ public class RecordPages {
                         + views.related("Briefs", briefs)
                         + "<p>" + views.link(
                         "/missions/" + id + "/briefs/download",
-                        "Download Briefs as JSON") + "</p>";
+                        "Download Briefs as JSON") + "</p>"
+                        // HW8 feature c: a new brief linked to this mission
+                        + (user.isAdmin() ? "<p>" + views.link(
+                        "/briefs/new?missionId=" + id, "Add brief") + "</p>" : "");
             }
             default -> {
                 Country c = database.getCountry(id);
@@ -321,6 +329,8 @@ public class RecordPages {
                 values.put("date", m.getDate());
                 values.put("brief", m.getBrief());
                 values.put("facilityId", String.valueOf(m.getFacilityId()));
+                values.put("rules", m.getRules().name());
+                values.put("status", m.getStatus().name());
             }
             default -> {
                 Country c = database.getCountry(id);
@@ -333,9 +343,25 @@ public class RecordPages {
         return values;
     }
 
+    // HW8 feature c: a new brief form opened from a mission keeps the mission's id
+    private Map<String, String> newValues(String type, Map<String, String> params) {
+        int missionId = number(params.get("missionId"));
+        if (type.equals("briefs") && missionId > 0) {
+            return Map.of("missionId", String.valueOf(missionId));
+        }
+        return Map.of();
+    }
+
     private PageResult showForm(int status, String type, int id, Map<String, String> values,
                                 String error) throws SQLException {
         String action = id == 0 ? "/" + type + "/new" : "/" + type + "/edit?id=" + id;
+        // HW8 feature c: the mission a new brief will be linked to, or null
+        int missionId = number(values.get("missionId"));
+        Mission forMission = type.equals("briefs") && id == 0 && missionId > 0
+                ? findMission(missionId) : null;
+        if (forMission != null) {
+            action += "?missionId=" + forMission.getId();
+        }
         String form = switch (type) {
             case "agents" -> views.form(action, List.of(
                     Input.text("name", "Name", value(values, "name"), true),
@@ -349,7 +375,9 @@ public class RecordPages {
                             facilityOptions())));
             case "facilities" -> html.renderFacilityForm(action, value(values, "name"),
                     value(values, "abbreviation"), value(values, "countryId"), countryOptions());
-            case "briefs" -> views.form(action, List.of(
+            case "briefs" -> (forMission == null ? "" : "<p>For mission: "
+                    + views.link("/missions/" + forMission.getId(), forMission.getTitle()) + "</p>\n")
+                    + views.form(action, List.of(
                     Input.text("title", "Title", value(values, "title"), true),
                     Input.text("date", "Date", value(values, "date"), true),
                     Input.area("text", "Text", value(values, "text"), true)));
@@ -358,7 +386,14 @@ public class RecordPages {
                     Input.text("date", "Date", value(values, "date"), true),
                     Input.area("brief", "Brief", value(values, "brief"), true),
                     Input.select("facilityId", "Facility", value(values, "facilityId"), true,
-                            facilityOptions())));
+                            facilityOptions()),
+                    // HW8 features a and b
+                    Input.select("rules", "Rules",
+                            values.getOrDefault("rules", MissionRules.LONDON.name()), true,
+                            rulesOptions()),
+                    Input.select("status", "Status",
+                            values.getOrDefault("status", MissionStatus.ACTIVE.name()), true,
+                            missionStatusOptions())));
             default -> views.form(action, List.of(
                     Input.text("name", "Name", value(values, "name"), true)));
         };
@@ -376,13 +411,34 @@ public class RecordPages {
                         number(p.get("facilityId")), parseAgentStatus(id, p.get("status")));
                 case "facilities" -> editor.saveFacility(who, id, p.get("name"),
                         p.get("abbreviation"), number(p.get("countryId")));
-                case "briefs" -> editor.saveBrief(who, id, p.get("title"), p.get("date"),
-                        p.get("text"));
-                case "missions" -> editor.saveMission(who, id, p.get("title"), p.get("brief"),
-                        p.get("date"), number(p.get("facilityId")));
+                case "briefs" -> {
+                    // HW8 feature c: a new brief added from a mission is linked to it
+                    int missionId = number(p.get("missionId"));
+                    if (id == 0 && missionId > 0 && findMission(missionId) != null) {
+                        editor.saveBriefForMission(who, missionId, p.get("title"),
+                                p.get("date"), p.get("text"));
+                        yield -missionId;
+                    }
+                    yield editor.saveBrief(who, id, p.get("title"), p.get("date"),
+                            p.get("text"));
+                }
+                case "missions" -> {
+                    MissionRules rules = parseRules(p.get("rules"));
+                    MissionStatus missionStatus = parseMissionStatus(p.get("status"));
+                    int missionId = editor.saveMission(who, id, p.get("title"), p.get("brief"),
+                            p.get("date"), number(p.get("facilityId")));
+                    // HW8 features a and b: saved (and audited) only when they change
+                    Mission m = findMission(missionId);
+                    if (m != null && (m.getRules() != rules || m.getStatus() != missionStatus)) {
+                        editor.saveMissionRulesAndStatus(who, missionId, rules, missionStatus);
+                    }
+                    yield missionId;
+                }
                 default -> editor.saveCountry(who, id, p.get("name"));
             };
-            return PageResult.redirectTo("/" + type + "/" + saved);
+            // A brief added from a mission goes back to that mission (saved is -missionId)
+            return saved < 0 ? PageResult.redirectTo("/missions/" + (-saved))
+                    : PageResult.redirectTo("/" + type + "/" + saved);
         } catch (IllegalArgumentException e) {
             return showForm(400, type, id, p, e.getMessage());
         } catch (SQLException e) {
@@ -414,6 +470,40 @@ public class RecordPages {
                     "Please select Active, Inactive, or Dead.");
         }
     }
+    // HW8 feature a: missing means London Rules
+    private static MissionRules parseRules(String rules) {
+        try {
+            return rules == null ? MissionRules.LONDON : MissionRules.valueOf(rules);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Please select Moscow Rules or London Rules.");
+        }
+    }
+
+    // HW8 feature b: missing means Active
+    private static MissionStatus parseMissionStatus(String status) {
+        try {
+            return status == null ? MissionStatus.ACTIVE : MissionStatus.valueOf(status);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Please select Active or Inactive.");
+        }
+    }
+
+    private static Map<String, String> rulesOptions() {
+        Map<String, String> options = new LinkedHashMap<>();
+        for (MissionRules r : MissionRules.values()) {
+            options.put(r.name(), r.getLabel());
+        }
+        return options;
+    }
+
+    private static Map<String, String> missionStatusOptions() {
+        Map<String, String> options = new LinkedHashMap<>();
+        for (MissionStatus st : MissionStatus.values()) {
+            options.put(st.name(), st.getLabel());
+        }
+        return options;
+    }
+
     private Map<String, String> statusOptions() {
         Map<String, String> options = new LinkedHashMap<>();
 
