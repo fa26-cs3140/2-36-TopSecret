@@ -40,6 +40,18 @@ public class TopSecret {
                 "  --change-password   Change your password and exit");
     }
 
+    // Stops the web server and closes its database when the program exits
+    static Thread shutdownHook(WebController web, Connection connection) {
+        return new Thread(() -> {
+            web.stop();
+
+            try {
+                connection.close();
+            } catch (SQLException ignored) {
+            }
+        });
+    }
+
     public static void main(String[] args) {
 
         // Help needs no login, so answer it before anything else starts.
@@ -107,14 +119,8 @@ public class TopSecret {
 
                         web.start();
 
-                        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-                            web.stop();
-
-                            try {
-                                webConnection.close();
-                            } catch (SQLException ignored) {
-                            }
-                        }));
+                        Runtime.getRuntime().addShutdownHook(
+                                shutdownHook(web, webConnection));
 
                         System.out.println(
                                 "Web interface: http://localhost:3002/");
